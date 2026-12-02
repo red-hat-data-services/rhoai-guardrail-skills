@@ -34,7 +34,9 @@ deployed:
   or a platform integration), read that consumer's checked-in manifests and
   controller configuration to find which overlay it selects (overlay constants,
   vendored operand config, install scripts). Scope the assessment to the
-  overlay(s) that deployment context uses.
+  overlay(s) that deployment context uses, and record the consumer citation —
+  repository, file, revision — with each selected overlay; an overlay selected
+  without a citation is unresolved scope.
 - When the repository is deployed standalone or through multiple contexts,
   identify the documented deployment targets; if the relevant overlay cannot
   be established from checked-in facts, ask the consumer which profile
@@ -76,17 +78,25 @@ recognizes only the lowercase filenames and silently lints a
 uniform external rendering — historical context, not an operational path).
 
 ```
-GOFLAGS= GOWORK=off go run sigs.k8s.io/kustomize/kustomize/v5@<pin> build --enable-helm <root> > <scratch>/profile.yaml
+GOFLAGS= GOWORK=off GOTOOLCHAIN=auto go run sigs.k8s.io/kustomize/kustomize/v5@<pin> build --enable-helm <root> > <scratch>/profile.yaml
 ```
 
 Then lint the rendered file with pinned kube-linter, using the same `go run`
 pattern:
 
 ```
-GOFLAGS= GOWORK=off go run golang.stackrox.io/kube-linter/cmd/kube-linter@v0.8.3 \
+GOFLAGS= GOWORK=off GOTOOLCHAIN=auto go run golang.stackrox.io/kube-linter/cmd/kube-linter@v0.8.3 \
   lint --config <config> --format json --output <scratch>/report.json <scratch>/profile.yaml
 ```
 
+- Pipe the render through the pinned yq filter before every linter
+  invocation — findings, inventory, historical verification — exactly
+  as the engine does (`GOFLAGS= GOWORK=off GOTOOLCHAIN=auto go run
+  github.com/mikefarah/yq/v4@v4.54.3 eval --header-preprocess=false
+  'select(. != null)' -`): comment-only and empty documents drop, a
+  kindless content document still fails closed, and a render that
+  filters to nothing is an operational error. The scratch file keeps
+  the raw render — the filter applies at lint time.
 - **Reuse the repository's existing Kustomize pin only when it is a `v5.x`
   pin** (many operator repos pin a Kustomize version in their Makefile).
   The render command's module path is
@@ -96,37 +106,39 @@ GOFLAGS= GOWORK=off go run golang.stackrox.io/kube-linter/cmd/kube-linter@v0.8.3
   pin `v5.8.1` and record the difference (and the repository's own pin) in
   the report's provenance. The pinned invocation is the evidence of what
   rendered.
-- `GOFLAGS=`/`GOWORK=off` keep the version-qualified `go run` standalone,
-  insulated from the consumer's Go configuration. The linter runs on the
-  host — keep report outputs in the designated scratch directory and never
-  write to consumer paths (the renderer's chart-pull cache is the sole
-  exception; see the `--enable-helm` bullet). Pin by module version, never
-  an unpinned module.
-- **`--enable-helm` is passed on every render.** A root whose kustomization
-  declares `helmCharts` fails the build without it (`must specify
-  --enable-helm`); roots without chart generators are unaffected. Chart
-  inflation shells out to `helm` from PATH (verified against the pinned
-  v5.8.1: it execs `helm version --short` as a gate and accepts Helm 4.3.2).
-  Chart reach is not locally enumerable — a chart can arrive through a
-  local base outside any scanned directory, a remote base, or a
-  component — so the lint script installs the pinned Helm binary (the
-  same module pin chart rendering uses, via `go install` into scratch)
-  and prepends it to PATH on every run: inflation always runs the
-  recorded version, never a host helm, and a chart-free repository pays
-  one unused binary in scratch. Provisioning requires the Go toolchain
-  (Go >= 1.26 for the Helm 4 pin) and downloads the module on first use
-  (network access to the module proxy). Record the resolved version in
-  the report. Remote chart repositories are
-  fetched by that path: record them in the report's provenance like any
-  remote input. The pull writes the chart into the
-  root's chart home (`helmGlobals.chartHome` if set, else `<root>/charts/`)
+- `GOFLAGS=`/`GOWORK=off`/`GOTOOLCHAIN=auto` keep the version-qualified
+  `go run` standalone,
+  insulated from the consumer's Go configuration. The renderer/linter run on
+  the host — keep private raw renders/reports in fresh temporary scratch
+  outside the consumer tree and never write other report data to consumer
+  paths (the renderer's chart-pull cache is the sole exception; see the
+  `--enable-helm` bullet). Pin by module version, never an unpinned module.
+- **Pass `--enable-helm` on every render.** A root whose kustomization
+  declares `helmCharts` needs it; roots without chart generators are
+  unaffected. When chart inflation is needed, pinned Kustomize executes
+  `helm` from the caller's `PATH`. The caller owns installing/provisioning
+  that executable and choosing its version. The lint script does not install
+  or pin Helm, enforce a host version, or rewrite `PATH`; chart-free roots
+  need no Helm executable. A missing or incompatible caller-provided Helm is
+  a render failure, never a reason to fall back or silently install another
+  version. The onboarding workflow is a caller that does not provision Helm:
+  a root with `helmCharts` is unsupported in the CI lane as generated, and
+  linting it there requires a consumer-added pinned Helm setup step — the
+  runner's preinstalled Helm is a moving host tool, not a pin. Record the
+  actual caller Helm version/provenance when known;
+  report it as unknown rather than inventing it when unavailable.
+- Chart reach is not locally enumerable — a chart can arrive through a
+  local base outside any scanned directory, a remote base, or a component.
+  Remote chart repositories are fetched by Kustomize; record the actual
+  remote inputs in the report's provenance. The pull writes the chart into
+  the root's chart home (`helmGlobals.chartHome` if set, else `<root>/charts/`)
   — the one renderer-owned write into the consumer tree. It cannot be
-  redirected (kustomize rejects a chart home outside the root), it happens
+  redirected (Kustomize rejects a chart home outside the root), it can happen
   even when the render subsequently fails, and it is not cleaned up (a
-  pulled chart is indistinguishable from a checked-in one). Disclose the
-  write before rendering such a root (Hard limits), report it in the
-  provenance, and propose gitignoring the chart home or vendoring the
-  chart during onboarding.
+  pulled chart is indistinguishable from a checked-in one). Disclose the write
+  before rendering such a root (Hard limits) and report it with the actual
+  chart/input provenance. During onboarding, the team may choose to ignore
+  the chart home or vendor the chart; do not make that change yourself.
 - **Remote inputs are fetched by the renderer.** Remote references (URLs,
   `http(s)://`) are fetched by the pinned Kustomize exactly as the
   consumer's kustomization specifies. Record remote references in the
@@ -150,9 +162,12 @@ Rules for explicit rendering:
 - **Alternative overlays stay isolated.** Render and lint each overlay
   separately; never concatenate overlays into one file to silence
   cross-resource diagnostics.
-- A failed `kustomize build` is a non-success outcome; preserve stderr and
-  do not fall back to raw-directory linting of the same root. Empty or
-  comment-only renders are failures too, not passes.
+- Lint rendered YAML after a successful `kustomize build` that produced
+  resources. For assessment, capture raw stderr in private scratch and
+  summarize failures in the report. The generated lint script does the
+  same: renderer stderr is never printed — Helm and Kustomize diagnostics
+  can quote chart values — a render failure reports a line count only,
+  and a render failure or empty output fails the profile.
 
 ## Step 3 — Assess per profile
 
@@ -182,6 +197,22 @@ Rules for explicit rendering:
 - **CRDs and custom resources:** CRs in a render are only schema-validated if
   kube-linter has a schema for them; report unsupported kinds as limits.
 
+## Partial false positives: stopgap and re-arm
+
+A cross-resource check can be a false positive for one object and real
+signal for the rest of the corpus: `dangling-networkpolicy` fires on a
+policy that selects pods a runtime component generates (no checked-in
+workload will ever match), while the same check on the remaining
+policies catches genuine selector drift. Dropping the check globally in
+the config silences it corpus-wide, destroying that signal. Instead,
+classify the finding with its manifest evidence and resolve it through
+the remediation loop ([remediation recipe](remediation.md)): propose a
+manifest fix or CEL custom check first, keep the finding visible with
+advisory mode while it stays open, and treat the object-level
+`ignore-check.kube-linter.io/<check>` annotation on just the affected
+object as a last resort on explicit user choice — still the preferred
+end state over a dropped check.
+
 ## Extra check candidates (only with manifest evidence)
 
 - `dangling-service`, `dangling-networkpolicy`,
@@ -194,8 +225,7 @@ Rules for explicit rendering:
 
 ## Handoff
 
-Classify findings per the report template, keep the root/overlay-to-render
-mapping, and route onboarding through the shared entry-point contract:
-`scripts/lint-kustomize.sh` renders every root with the pinned Kustomize
-and lints the rendered file — there is no native directory target and no
-CI-specific path.
+Use the [assessment checklist](../SKILL.md#assessment-checklist) and retain
+the mapping between each root or overlay and its render. The shared entry
+point runs pinned Kustomize and lints the rendered stream; resolve findings
+with the [remediation recipe](remediation.md).

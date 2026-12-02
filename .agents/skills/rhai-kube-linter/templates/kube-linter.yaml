@@ -41,6 +41,9 @@ checks:
     - "sensitive-host-mounts"             # No mounting /, /etc, /sys, /proc, etc.
     - "writable-host-mount"               # Host mounts must be readOnly
     - "no-read-only-root-fs"              # Enforce readOnlyRootFilesystem
+    # Fixture-proven on v0.8.3: silent when a container declares no
+    # capabilities stanza at all; fires only on a declared stanza —
+    # add: NET_RAW, or a drop list missing NET_RAW/ALL.
     - "drop-net-raw-capability"           # Drop NET_RAW (packet crafting)
     - "unsafe-proc-mount"                 # Prevent procMount=Unmasked
     - "unsafe-sysctls"                    # Block dangerous sysctls
@@ -119,6 +122,18 @@ checks:
     # ===========================================================================
     # IMAGE SECURITY
     # ===========================================================================
+    # Param-level customization of a built-in: re-register under a NEW
+    # name with the same template and adjusted params, and omit the
+    # built-in from this include list (same-name re-registration errors
+    # in v0.8.3: "duplicate check name"; BlockList is an array). Apply
+    # the strictly-stronger test — params that only add coverage, e.g.:
+    # customChecks:
+    #   - name: mutable-tag
+    #     description: "Images must use immutable tags"
+    #     remediation: "Use a digest or an immutable version tag"
+    #     template: "latest-tag"
+    #     params:
+    #       BlockList: ["latest", "odh-stable"]
     - "latest-tag"                        # No 'latest' tag (use immutable tags)
 
 customChecks:

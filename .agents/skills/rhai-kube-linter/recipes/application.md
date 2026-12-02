@@ -36,9 +36,10 @@ evidence; propose narrow exceptions only with justification:
   container including init containers. A missing limit on an init container is
   still an observed issue — init containers run with the pod's priority.
 - **Platform-assigned identity:** if `serviceAccountName` is unset, the
-  manifest runs as the namespace default account — report it (do not edit
-  manifests); declaring the intended account explicitly is the fix the team
-  should consider. Distinguish the unset field from the admitted identity:
+  manifest runs as the namespace default account — report it during
+  assessment (manifest fixes happen only in the remediation loop);
+  declaring the intended account explicitly is a decision finding for
+  the loop. Distinguish the unset field from the admitted identity:
   when repository or platform evidence shows an admission webhook assigns a
   dedicated service account, record that mutation as an external dependency
   and classify the effective identity from that evidence instead of
@@ -59,5 +60,6 @@ evidence; propose narrow exceptions only with justification:
 ## Handoff
 
 Map every observation to a check decision or exception scope with concise
-manifest evidence, classify findings per the report template, and route
-onboarding through the shared entry-point contract.
+manifest evidence. Use the [assessment checklist](../SKILL.md#assessment-checklist)
+to classify findings, the shared entry-point contract for onboarding, and
+the [remediation recipe](remediation.md) to drive findings to green.

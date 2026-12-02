@@ -32,6 +32,46 @@ candidate checks:
   ports, and the `ValidatingWebhookConfiguration`/`MutatingWebhookConfiguration`
   objects.
 
+## Where controller manifest fields live
+
+Kubebuilder repositories generate part of the corpus from Go source:
+`//+kubebuilder:rbac` markers expand into the manager role, CRD-schema
+markers into the CRDs, webhook markers into the webhook configurations;
+`config/manager/manager.yaml` and the kustomize bases and overlays are
+scaffolded manifests the generator does not rewrite. Many controllers
+then package the built kustomize output into a Helm chart — kustomize
+build piped through helmify, or a repository script — which makes the
+chart templates generated artifacts too, while a hand-maintained chart
+is itself the source. The source of truth is determined per manifest,
+never per repository: the same repository can hold marker-generated,
+scaffolded, and hand-maintained artifacts side by side, and the split
+can disconnect — markers whose generated config/rbac is neither
+checked in nor deployed leave the chart as the deployed truth and the
+markers a parallel definition that drifts (fix the chart; marker
+realignment is a team follow-up). No manifest amendment is proposed
+before the repository's actual pipeline (Makefile targets, packaging
+scripts, CI) establishes where that specific manifest's fields live
+and which stage is deployed. The fix targets the earliest stage the
+field flows through —
+marker, scaffolded manifest, kustomize base, or chart template — and a
+hand-edit of a downstream generated copy is reverted by the next
+regeneration ([remediation recipe](remediation.md)). Fixes needing
+application logic rather than manifests are decision findings
+proposed to the team. Detecting the markers — `//+kubebuilder:...`
+in Go source, the controller-gen version annotation in a CRD, a
+`make manifests` target — is itself the trigger for this analysis:
+never propose a change to a manifest that markers may generate
+without tracing where the change must land first. Trace it through
+the generator's own interface — the generic method in the
+[remediation recipe](remediation.md): controller-gen documents its
+markers (`<generator> -w`, `-ww` for arguments; generators with
+required options need them, e.g. `rbac:roleName=x -w`), and its
+scratch regeneration diffed against the deployed copies separates
+the outcomes — an artifact identical to its regeneration is
+generated and in sync (fix the markers); an artifact with content
+the regeneration lacks is hand-maintained and the markers a parallel
+copy (fix the artifact; realign the markers as a team follow-up).
+
 ## Interpreting RBAC findings — necessary access vs unrelated breadth
 
 - `access-to-secrets`, `access-to-create-pods`: the controller may genuinely
@@ -46,8 +86,9 @@ candidate checks:
   specific requirement.
 - A single replica or legitimate secret access does **not** justify a global
   exclusion of `minimum-three-replicas` or `access-to-secrets`. If HA is
-  genuinely not required, propose a narrow, object-level exception with
-  justification instead.
+  genuinely not required, propose a narrow object-level annotation as a
+  last resort ([remediation recipe](remediation.md)) or handle the
+  finding via advisory mode.
 - **Subject completeness is covered only by the baseline's custom check.**
   v0.8.3 has no builtin check for a ServiceAccount subject missing its
   `namespace`, and the OpenAPI schema does not require it (the rule lives
@@ -115,6 +156,7 @@ validation they mispredicted two of the checks below.
 ## Handoff
 
 Map observations to check decisions, narrow exception proposals, and concise
-evidence per the report template. Route onboarding through the shared
-entry-point contract. Do not audit Go source to explain RBAC; the manifests
-and documentation are the evidence base.
+evidence using the [assessment checklist](../SKILL.md#assessment-checklist).
+Use the shared entry-point contract for onboarding, base RBAC findings on
+manifests and documentation, and resolve findings with the
+[remediation recipe](remediation.md).

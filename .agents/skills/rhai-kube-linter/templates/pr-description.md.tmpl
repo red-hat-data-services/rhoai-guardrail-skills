@@ -1,0 +1,76 @@
+# Pull-request description template
+
+Fill in when the consumer wants the onboarding delivered as a pull request.
+Every placeholder is repository fact from the assessment — nothing invented.
+The Scope table's provenance column repeats the recorded operator-config
+citations verbatim. The Fixes section lists every manifest change the
+remediation loop applied or the team approved in this pull request, each
+traceable to a classified finding. No Secret values or credentials anywhere.
+
+---
+
+## Summary
+
+Onboards <repository> to evidence-based kube-linter manifest validation
+(<Jira issue>, epic <epic>, follow-up of the <POC issue> POC).
+
+- **`.kube-linter.yaml`** — check set adapted from the <baseline citation>;
+  every adaptation is recorded inline with manifest evidence and a re-arm
+  path
+- **`<script path>`** (+ `make lint-manifests`) — one canonical entry point,
+  renders each profile with the repository's pinned <renderer and version>
+  and lints with the pinned kube-linter <version>
+- **`.github/workflows/<workflow>.yml`** — <enforcing|advisory> lane with
+  SARIF upload to Code Scanning, path-filtered to <manifest paths>
+
+## Scope
+
+Only the profiles actually deployed, per the deploying operator's checked-in
+configuration. Out of scope: <targets present in the repository but not
+deployed, with the evidence — e.g. community Helm charts the module operator
+never renders>.
+
+| Profile | Root | Deployed by (provenance) |
+|---|---|---|
+| <name> | <repository-relative root or chart> | <operator> — <config file>: <symbol or entry> @ <revision> |
+
+Renderer pin: <renderer, version>. Linter pin: kube-linter <version>
+(module-pinned `go run`).
+
+## Findings (classified during onboarding)
+
+| Check | Object | Profile | Classification | Handling |
+|---|---|---|---|---|
+| <check> | <kind/name, container> | <profile> | <observed issue / expected requirement / rendering or tool limit / unresolved> | <fixed in this PR / excluded in config, adaptation record / annotated, last-resort rationale and re-arm / advisory, re-arm recorded / follow-up <Jira issue>> |
+
+## Fixes included in this PR
+
+Each traceable to a finding above — applied by the remediation loop in
+a verified batch, or by the team:
+
+- <manifest fix and the finding it resolves>
+
+When the pull request ships no manifest changes, state that instead: the
+findings are classified in <Jira issue> and left for follow-up, and the
+affected profiles run in advisory mode (findings visible in Code
+Scanning) with their re-arm path recorded.
+
+## Historical findings
+
+Defects from past releases the selected checks would have caught, verified
+by rendering the pre-fix tree with the pinned linter:
+
+- <Jira issue> (<release>) — <check> fires on <object> at <pre-fix commit>^
+
+Also state the coverage gaps: defect classes in the fix history that live
+outside the checked-in corpus (runtime-generated operand resources,
+code-level fixes, external RBAC).
+
+## Test plan
+
+- [ ] `<canonical lint command>` — <N> profiles render and lint clean,
+      exit 0
+- [ ] `<canonical lint command with SARIF output>` — SARIF collected with
+      one category per profile
+- [ ] custom CEL check fixtures pass against the adapted config
+      (`tests/custom-checks.sh <config>`)

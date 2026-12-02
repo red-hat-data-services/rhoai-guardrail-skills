@@ -26,9 +26,11 @@ components:
 ```
 
 Read the config at the revision matching the deployed operator release, and
-lint at the pinned commit, not the branch head. If the module is not listed,
-ask the consumer where the deployment actually sources its manifests rather
-than guessing from repository layout.
+lint at the pinned commit, not the branch head. Record the citation —
+repository, file, revision — for every manifest location this config
+establishes; it is the provenance for why the target is in scope. If the
+module is not listed, ask the consumer where the deployment actually sources
+its manifests rather than guessing from repository layout.
 
 **A module operand's deployed manifests are defined by the related module
 operator.** When the target is an operand that a module operator deploys,
@@ -120,14 +122,19 @@ containment comparison is yours, and it is static:
 - Probes/resources/security context on the **module controller** pod follow
   the ordinary-operator recipe's guidance; findings on bundled operand
   manifests are reported against the operand, with its own classification.
-- Propose exceptions narrowly: object-level annotation exceptions or
-  tightly-scoped config exclusions with justification. Never propose
-  exempting all operator RBAC.
+- Propose exceptions narrowly: object-level annotations only as a last
+  resort ([remediation recipe](remediation.md)), or tightly scoped
+  config exclusions with justification. Never propose exempting all
+  operator RBAC; handle confirmed-necessary permissions via advisory
+  mode.
 
 ## Handoff
 
 Record the three workload classes, the containment comparison (or its missing
-evidence), per-check classifications, and narrow exception proposals per the
-report template. Route onboarding through the shared entry-point contract. No
-history investigation, source debugging, or manifest edits — static manifest
-evidence only.
+evidence), per-check classifications, and narrow exception proposals using the
+[assessment checklist](../SKILL.md#assessment-checklist). Include the
+operator-config citations — repository, file, revision — that established each
+lint target (the ODH operator's config for module manifests, the module
+operator's config for operand overlays). Use static manifest evidence,
+route onboarding through the shared entry-point contract, and resolve
+findings with the [remediation recipe](remediation.md).

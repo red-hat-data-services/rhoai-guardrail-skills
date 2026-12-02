@@ -30,9 +30,9 @@ remote chart dependencies, `http(s)://` references) exactly as the
 documented invocation specifies. Record each remote input and its source in
 the report's provenance — the pin plus the recorded inputs are the record
 of what ran. The pin plus URL does not identify mutable content: a remote
-input on a moving ref (branch) can change between assessment and CI, so
-record its resolved revision or content digest, and a digest of each
-rendered profile, so later runs are comparable.
+input on a moving ref (branch) can change between assessment and CI;
+record its resolved revision or content digest, along with a digest of
+each rendered profile, so later runs are comparable.
 
 Record each fact with its source path — this becomes the source/profile
 mapping in the report.
@@ -56,6 +56,13 @@ mapping in the report.
    ships), never a required second profile. If normal rendering requires
    values that are unavailable, do not fabricate a defaults pass.
 
+**Documented invocations with placeholders.** A documented install can
+carry `--set x=<placeholder>` gating a conditional template. Substitute
+a documented explicit assumption and record it. Sanity-check the
+direction: a correct substitution only adds findings — more of the
+corpus renders — never removes one; removal signals a wrong
+substitution.
+
 **Render-relevant translation of install commands.** Translate only
 rendering inputs: release name, `--namespace`, values files, typed
 overrides, `--api-versions`/`--kube-version` capabilities, and — only when
@@ -66,6 +73,19 @@ Never forward deployment flags (`--wait`, timeouts, cluster
 credentials); record what was omitted. Install/upgrade/conditional branches
 not selected by the documented profile are coverage limits, not covered
 behavior.
+
+**Transcribe value overrides one per line.** A comma-separated
+`--set 'a=1,b=2'` in the documented invocation is never copied as one
+string. Transcribe it as repeated single-quoted `--set`/`--set-string`
+flags, one per line — Helm appends both forms to the same ordered override
+list (later occurrence wins), so the render is identical. Prefer an
+annotated Bash array when the value set needs explanation: per-line
+trailing comments are legal inside array assignments but not inside
+continued commands. Each value stays single-quoted; a value containing
+commas, spaces, or glob characters gets its own flag (no `\,` escaping).
+Verify the transcription once by comparing the rendered profile digest
+against the comma-form output, and record the normalized form. Prefer
+`--set-string` whenever Helm would coerce the value's type.
 
 **Dynamic install-time inputs** (image refs resolved at deploy, cluster
 state, platform environment) are not available statically. Record them as
@@ -78,14 +98,26 @@ Every chart renders through the pinned Helm 4 CLI into one scratch
 multi-document file, which kube-linter then lints:
 
 ```
-GOFLAGS= GOWORK=off go run helm.sh/helm/v4/cmd/helm@v4.3.2 template \
+GOFLAGS= GOWORK=off GOTOOLCHAIN=auto go run helm.sh/helm/v4/cmd/helm@v4.3.2 template \
   <release> <chart-root> --namespace <ns> [-f values...] [--set-string k=v...] \
   > <scratch>/profile.yaml
 ```
 
+- Pipe every kube-linter invocation on a render — findings, the
+  inventory pass, historical verification — through the same pinned yq
+  filter as the engine (`GOFLAGS= GOWORK=off GOTOOLCHAIN=auto go run
+  github.com/mikefarah/yq/v4@v4.54.3 eval --header-preprocess=false
+  'select(. != null)' -` — the flag keeps a leading comment-only
+  document a real null document the filter can drop), so assessment
+  and CI lint the same stream: comment-only and empty documents drop,
+  a kindless content document still fails closed, and a render that
+  filters to nothing is an operational error. The scratch file keeps
+  the raw render — the filter applies at lint time; the evidence
+  artifact is never rewritten.
 - Helm 4 is required even when the consumer uses Helm 3 — document
-  compatibility differences, never silently downgrade. The module needs
-  Go 1.26; the pinned invocation is the evidence of what rendered.
+  compatibility differences, never silently downgrade. The Helm 4 module
+  needs Go >= 1.26. See the entry-point recipe for consumer prerequisites.
+  The pinned invocation is the evidence of what rendered.
 - External rendering runs in **normal mode**: `required`/`fail` template
   errors abort the render (verified: nonzero exit, error naming the
   template and value, zero bytes of output). A failed render blocks the
@@ -131,6 +163,29 @@ directly searchable — account for such annotations in the rendered file
 before treating inventory absence as evidence; otherwise the coverage
 conclusion stays **unknown**.
 
+## Generated manifests
+
+`crds/` files are typically generator-emitted — the generator often
+records itself in the file (controller-gen leaves a
+`controller-gen.kubebuilder.io/version` annotation) — and can start
+with `---`. Helm 4 then renders `--include-crds` output whose first
+document is comment-only, and kube-linter v0.8.3 would report it as
+`failed-to-load-object` on a non-defect; the pinned yq filter —
+assessment and engine alike (Step 3) — drops null documents before
+linting, and `--header-preprocess=false` is what makes the leading
+case drop-able. A document with content but no kind still reaches the
+linter and fails closed.
+
+A generated file's shape is the generator's, not a hand-edit target:
+fixes go to the generator input — the marker or source — per the
+[remediation recipe](remediation.md).
+When fix viability depends on whether regeneration preserves a shape,
+re-run the repository's own pinned generator invocation — its Makefile
+is the authority — with output redirected to private scratch instead
+of the repository path, never the mutating target, and compare against
+the checked-in file. This establishes provenance; it is not the
+regeneration-to-explain-a-finding the hard limits forbid.
+
 ## Interpretation pitfalls
 
 - **Namespace inputs are distinct.** The release namespace (`--namespace`)
@@ -171,10 +226,7 @@ conclusion stays **unknown**.
 
 ## Handoff
 
-Classify findings per the report template (observed issue / expected
-requirement / rendering-tool limitation / unresolved), keep the
-source/profile/values mapping, and route onboarding through the shared
-entry-point contract — `scripts/lint-helm.sh` renders each chart with
-the pinned Helm 4 (including chart CRDs via `--include-crds`) and lints
-the rendered file; there is no CI-specific
-Helm path and no native chart target.
+Use the [assessment checklist](../SKILL.md#assessment-checklist) and retain
+the mapping between chart, profile, and values. The shared entry point uses
+pinned Helm 4 with `--include-crds` and lints the rendered stream; resolve
+findings with the [remediation recipe](remediation.md).

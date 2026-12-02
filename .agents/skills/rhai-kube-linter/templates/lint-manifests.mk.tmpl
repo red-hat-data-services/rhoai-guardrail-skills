@@ -1,0 +1,51 @@
+# Manifest lint profile registry for kube-linter.
+#
+# Include from the root Makefile (GNU Make):
+#
+#     include hack/lint-manifests.mk
+#
+# One explicit target per deployment context calls the generic engine
+# (hack/lint-manifests.sh), which lints exactly one profile per
+# invocation and never changes when profiles change. Targets are
+# enumerated — not a pattern rule — so a mistyped profile name fails
+# with "No rule to make target" instead of linting nothing.
+#
+# Per-profile failure level: findings fail by default. To make one
+# profile advisory (findings warn; operational errors still fail), set a
+# target-specific variable next to its target — the same override governs
+# local and CI runs — with the rationale and re-arm path (delete the
+# override line; tracking issue) in a comment. The export is required:
+# without it the override only reaches the recipe when the variable
+# already came from make's environment, so a plain local run would
+# silently stay strict:
+#
+#     # Vendored manifests; fixes are upstream (tracked in ISSUE-1).
+#     # Re-arm: delete the override line.
+#     # lint-manifests/vendored-rhai: export KUBE_LINTER_FAIL_ON_FINDINGS = false
+#
+# Target shape — value overrides one per line (see the Helm recipe):
+#
+#     lint-manifests/chart:
+#     	bash ./hack/lint-manifests.sh chart charts/app/Chart.yaml \
+#     	  helm.sh/helm/v4/cmd/helm@v4.3.2 template app charts/app \
+#     	  --namespace app --include-crds -f values-production.yaml
+
+# Profile names are lowercase alphanumeric segments with hyphens or
+# underscores, optionally slash-separated (overlays/prod): CI validates
+# this shape before using a profile name, so a name outside it fails
+# the workflow instead of linting.
+LINT_PROFILES := __PLACEHOLDER_PROFILE_LIST__
+
+.PHONY: lint-manifests print-lint-profiles $(addprefix lint-manifests/,$(LINT_PROFILES))
+
+__PLACEHOLDER_PROFILE_TARGETS__
+
+lint-manifests: ## Lint every manifest profile (all run; fails afterwards)
+	@failed=0; for profile in $(LINT_PROFILES); do \
+	  $(MAKE) --no-print-directory lint-manifests/$$profile || failed=1; done; exit $$failed
+
+# CI discovers its matrix from this target: the workflow converts the
+# output to a JSON matrix object. The contract — one plain profile per
+# line, nothing else — is load-bearing.
+print-lint-profiles: ## Print the lint profile list, one per line
+	@printf '%s\n' $(LINT_PROFILES)
