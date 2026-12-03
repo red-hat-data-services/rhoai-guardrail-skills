@@ -357,40 +357,77 @@ time: an attacker who replaces the binary can replace the checksum too.
 See *Learning: the skill shipped the defects it was meant to catch* for how the
 old guidance propagated into generated workflows.
 
-### 5. Improved Skip Conditions
+### 5. Path-Relevance Gate
 
-**Why:** Allows both PR title and label-based skipping without duplicating the
-condition in every job.
+**Why:** Build validation should run only when a PR changes an input the checks
+depend on. The gate is computed once so the patterns cannot drift apart.
 
 **Pattern:**
 
-A single `check-skip` job owns the condition and publishes the result; every
-other job consumes it:
+A single `check-relevant-changes` job owns the diff and publishes the result;
+every other job consumes it:
 
 ```yaml
-check-skip:
+check-relevant-changes:
   outputs:
-    should-skip: ${{ steps.decide.outputs.should-skip }}
+    relevant: ${{ steps.decide.outputs.relevant }}
   steps:
+    - uses: actions/checkout@<sha> # vX.Y.Z
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+
     - id: decide
       env:
-        PR_TITLE: ${{ github.event.pull_request.title }}
-        PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        EVENT_NAME: ${{ github.event_name }}
+        BASE_REF: ${{ github.base_ref }}
       run: |
-        if [[ "$PR_TITLE" == *"[skip build-validation]"* ]] || \
-           [[ ",${PR_LABELS}," == *",skip-build-validation,"* ]]; then
-          echo "should-skip=true" >> "$GITHUB_OUTPUT"
-        else
-          echo "should-skip=false" >> "$GITHUB_OUTPUT"
+        set -euo pipefail
+        CONTEXT='<path-context>'
+        CONTEXT="${CONTEXT#./}"
+        RELEVANT='<patterns from Step 2.1>'
+        if [ -z "$CONTEXT" ] || [ -z "$RELEVANT" ]; then
+          echo "❌ CONTEXT and RELEVANT must be set" >&2
+          exit 1
         fi
+        if [ "$EVENT_NAME" != "pull_request" ]; then
+          echo "relevant=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        changed_file=$(mktemp)
+        trap 'rm -f "$changed_file"' EXIT
+        git diff --no-renames --name-only -z "origin/${BASE_REF}...HEAD" > "$changed_file" || exit 1
+        relevant=false
+        if [ "$CONTEXT" = "." ]; then
+          relevant=true
+        else
+          status=0
+          grep -zFq -- "${CONTEXT}/" "$changed_file" || status=$?
+          if [ "$status" -eq 1 ]; then
+            status=0
+            grep -Ezq -- "$RELEVANT" "$changed_file" || status=$?
+          fi
+          case "$status" in
+            0) relevant=true ;;
+            1) relevant=false ;;
+            *) echo "❌ relevance check failed (grep status $status)" >&2; exit 1 ;;
+          esac
+        fi
+        echo "relevant=$relevant" >> "$GITHUB_OUTPUT"
 
 validation-checks:
-  needs: check-skip
-  if: needs.check-skip.outputs.should-skip != 'true'
+  needs: check-relevant-changes
+  if: needs.check-relevant-changes.outputs.relevant == 'true'
 ```
 
-**Applied to all main jobs** through that gate, with `edited`, `labeled` and
-`unlabeled` in `pull_request.types` so removing a skip token re-runs it.
+**Applied to all main jobs** through that gate. There is no PR-title or label
+bypass: a metadata edit cannot turn a build-input change into an out-of-scope
+PR. `workflow_dispatch` defaults to `relevant=true`. Include `edited` in
+`pull_request.types`: GitHub sends it when a PR's base branch changes, and the
+changed-file set is defined against that base. The checkout is required because
+a fresh runner has no `origin/$BASE_REF` to diff; `--no-renames -z` keeps both
+sides of a rename and prevents a path with a space or newline from splitting
+into two records.
 
 ### 6. Optional Tool Dependencies with Fallback
 
@@ -510,7 +547,7 @@ When generating new Konflux build simulation workflows, ensure:
 - [ ] All GitHub Actions pinned by commit SHA with version comment
 - [ ] Least-privilege permissions defined for each job
 - [ ] `set -euo pipefail` in all bash scripts
-- [ ] Skip conditions check both PR title and labels
+- [ ] Path-relevance gate is derived from build inputs, with no PR title or label bypass
 - [ ] Optional tools have a fallback; required validators fail closed when missing
 - [ ] Readiness probes with proper timeouts
 - [ ] All variables quoted in bash scripts
@@ -856,15 +893,17 @@ target list from the PipelineRuns, not from `find . -name Dockerfile`.
 ### 8. Interpolating PR titles into `run:` is a script-injection vector
 
 `${{ github.event.pull_request.title }}` is attacker-controlled. Pass it through
-`env:` and test it in bash. Evaluate the skip rule once in a `check-skip` job so
-every job cannot drift, and include `workflow_dispatch` as an explicit override.
+`env:` and test it in bash. Path relevance is evaluated once in a
+`check-relevant-changes` job so every job cannot drift, and `workflow_dispatch`
+defaults to running the checks.
 
 ### 9. Make the summary job the only required check
 
 A `summary` job with `if: always()` that fails unless every dependency is
 `success` or `skipped` gives branch protection one stable check name. GitHub
-treats a skipped required check as passing, so an intentional
-`[skip build-validation]` run does not block merge.
+treats a skipped required check as passing, so the summary must distinguish an
+out-of-scope PR (`relevant=false`, validation jobs skipped) from a gate that
+never ran (gate result not `success`).
 
 ## Issue: Detecting the operator consumer, not the operator repo
 
@@ -1035,16 +1074,15 @@ summary report an explicit out-of-scope success.
 
 When the gate job fails before writing its output, every dependent job becomes
 `skipped`, and `if: always()` lets the summary run. Accepting `skipped` then
-reports success without running anything. Require `needs.check-skip.result ==
-'success'`, and only accept skipped validation jobs when the gate explicitly
-set `skip=true`.
+reports success without running anything. Require
+`needs.check-relevant-changes.result == 'success'`, and only accept skipped
+validation jobs when the gate explicitly set `relevant=false`.
 
-### 3. Metadata triggers plus `cancel-in-progress` cancel real builds
+### 3. Cancel only on new commits
 
-Adding `edited`, `labeled`, and `unlabeled` lets the skip decision re-evaluate,
-but with `cancel-in-progress: true` every bot-applied label aborts an in-flight
-image build and the summary correctly reports `cancelled`. Cancel only on new
-commits:
+`cancel-in-progress: true` aborts an in-flight image build for every event in
+the workflow's `pull_request.types`. If you add metadata triggers for another
+reason, cancel only on new commits:
 
 ```yaml
 cancel-in-progress: ${{ github.event.action == 'synchronize' }}
@@ -1119,7 +1157,7 @@ wrong and expensive to notice, because the failure mode is *green*.
 ```bash
 # Wrong
 if ! git diff --name-only "origin/${BASE_REF}...HEAD" | grep -Eq "$RELEVANT"; then
-  echo "should-skip=true" >> "$GITHUB_OUTPUT"
+  echo "relevant=false" >> "$GITHUB_OUTPUT"
 fi
 ```
 
@@ -1129,30 +1167,37 @@ fi
 passes. Capture first, match second:
 
 ```bash
-changed_files="$(git diff --name-only "origin/${BASE_REF}...HEAD")" || exit 1
-grep -Eq "$RELEVANT" <<< "$changed_files" || echo "should-skip=true" >> "$GITHUB_OUTPUT"
+changed_files="$(git diff --no-renames --name-only "origin/${BASE_REF}...HEAD")" || exit 1
+status=0
+grep -Eq -- "$RELEVANT" <<< "$changed_files" || status=$?
+case "$status" in
+  0) echo "relevant=true" >> "$GITHUB_OUTPUT" ;;
+  1) echo "relevant=false" >> "$GITHUB_OUTPUT" ;;
+  *) echo "❌ relevance pattern failed (grep status $status)" >&2; exit 1 ;;
+esac
 ```
 
-### 2. A skip gate without declared `outputs:` guards nothing
+### 2. A relevance gate without declared `outputs:` guards nothing
 
-`needs.check-skip.outputs.should-skip` expands to the empty string unless the
-job declares `outputs:`. `'' != 'true'` is true, so every consumer job runs
-while *looking* guarded. The declaration is easy to drop when you copy the job
-into a new workflow.
+`needs.check-relevant-changes.outputs.relevant` expands to the empty string
+unless the job declares `outputs:`. `'' == 'true'` is false, so every consumer
+job is skipped. If the summary accepts skipped results, the workflow is green
+without validating anything. The declaration is easy to drop when you copy the
+job into a new workflow.
 
 ### 3. `skipped` counts as success for a required check
 
 GitHub treats a skipped job as passing. So `if: ${{ env.HAS_MANIFESTS == 'true' }}`
 on a job where the env var is never set produces a green required check that
 never executes. The summary has to know which results are legitimate: when
-`should-skip` is `false`, require `success`; when it is `true`, require
-`skipped`. Checking only for `failure` misses this entirely.
+`relevant` is `true`, require `success`; when it is `false`, require `skipped`.
+Checking only for `failure` misses this entirely.
 
 ### 4. `workflow_dispatch` has no `pull_request` payload
 
-`github.event.pull_request.title` is `null` on a manual run. Any guard built
-from it matches nothing, so either the run proceeds without the skip logic or
-the expression errors. Branch on `github.event_name` first.
+`github.event.pull_request` is `null` on a manual run, so there is no base ref
+for a changed-file diff. Branch on `github.event_name` first and default
+`relevant=true`.
 
 ## Learning: Cluster ownership and context in the operator phase
 
@@ -2040,7 +2085,7 @@ One session covered three repositories with different shapes:
 | `models-as-a-service` | 4 Go modules | 3 images + Kind + RBAC closure | per-module preflight, namespace-scoped RBAC, `kind load` |
 
 What transferred between repos was the Tekton enumeration, the
-`RELATED_IMAGE_*` reachability contract, the skip gate and the summary's
+`RELATED_IMAGE_*` reachability contract, the relevance gate and the summary's
 dependency-aware expectations. What did not was every package-manager recipe and
 every Kind detail. The lockfile ecosystem, not the repository language,
 determines the prefetch recipe.
