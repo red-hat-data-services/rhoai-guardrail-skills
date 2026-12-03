@@ -35,7 +35,7 @@ instead of reading all 2,000 lines:
 
 | Generating | Read |
 |---|---|
-| Skip gate, summary job, required status checks | *A green check that never ran is worse than no check*; *Workflow correctness lessons from the model-registry onboarding review* |
+| Path-relevance gate, summary job, required status checks | *A green check that never ran is worse than no check*; *Workflow correctness lessons from the model-registry onboarding review* |
 | Hermetic Go/Python preflight | *`pip` cannot prove a Python hermetic build, `uv` can*; *Porting the simulator to a Go + Python repo*; *a hermetic build must not mutate the checkout* |
 | Tool downloads and installation | *Security Hardening Best Practices* §4; *the skill shipped the defects it was meant to catch* |
 | Manifest, kustomize and kubeconform checks | *a rendered manifest is not a runnable container*; *kubeconform `statusError` is fail-open* |
@@ -55,7 +55,7 @@ evidence. Platform-operator-only failures are listed in Appendix A and
 
 ### Generated Artifacts
 
-1. **`.github/workflows/pr-build-validation.yml`** — PR workflow with one skip gate and a required summary job
+1. **`.github/workflows/pr-build-validation.yml`** — PR workflow with a path-relevance gate and a required summary job
 2. **`scripts/validate-build.sh`** — reusable local validation script
 3. **`manifests/pr-testing/`** — test manifests when an operator consumer exists
 4. **`docs/pr-build-validation.md`** — setup and troubleshooting

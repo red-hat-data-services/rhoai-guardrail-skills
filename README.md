@@ -17,6 +17,9 @@ Every generated check is fault-injected against the component's real Jira
 failure history, and the PR description lists both what the check now catches
 and what it cannot.
 
+PRs are gated by changed-path relevance only. There is no PR-title or label
+bypass, so editing metadata cannot skip validation of a real build input.
+
 After linking, invoke the skill in Claude Code:
 
 ```bash
@@ -88,6 +91,5 @@ machine is running, otherwise Docker.
 `antowaddle/Red-Hat-Quality-Tiger-Team` at commit `4274243`, where it lived at
 `.claude/skills/konflux-build-simulator/`, and then synced with the learnings
 merged upstream in `antowaddle/Red-Hat-Quality-Tiger-Team#41`. Apart from the
-rename, the tool-agnostic skip token, and the review fixes in the import PR,
-the checks are unchanged. It now lives in `.agents/skills/` so it is linted by
-skillsaw like the other skills.
+rename and the review fixes in the import PR, the checks are unchanged. It now
+lives in `.agents/skills/` so it is linted by skillsaw like the other skills.
