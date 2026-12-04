@@ -78,12 +78,48 @@ copy (fix the artifact; realign the markers as a team follow-up).
   watch or create these. Classify as expected requirement **only** when the
   checked-in RBAC and the controller's documented/watched resources support
   it; an unrelated broad grant stays an observed issue.
+- **Secret access splits by rule shape, not by access alone.** The baseline's
+  `rbac-secrets-mixed-resources` check fires when secrets share a rule with
+  other resources — the shape behind a real incident class: the
+  data-connect-hub manager role granted the full kubebuilder verb set
+  (including update) on configmaps, secrets, serviceaccounts, and services in
+  one rule, so secrets inherited the broadest verbs of unrelated resources.
+  A dedicated secrets rule with only the verbs the controller uses is the
+  expected-requirement shape; a mixed rule is an observed issue even when
+  secret access itself is legitimate. Both data-connect-hub and the feast
+  module operator's deployed operand fixed it exactly this way: secrets split
+  into their own rule, update dropped.
+- **The redundant update verb.** `rbac-redundant-update-verb` fires when a
+  rule grants both update and patch. Controllers reconcile with patch;
+  update (full object replacement) on top of it is an over-grant unless the
+  controller demonstrably replaces whole objects. kubebuilder scaffolds
+  generate the full verb set on owned resources, so expect this finding on
+  generated roles: classify against the controller's actual reconcile
+  behavior, and fix the kubebuilder markers (`// +kubebuilder:rbac:`) rather
+  than the generated artifact.
 - `wildcard-in-rules`: wildcards scoped to the operator's own CRD API group
   are common and usually acceptable (record the group); wildcards across core
   or unrelated API groups need justification.
 - `cluster-admin-role-binding`: essentially never justified for an ordinary
   operator; treat as an observed issue unless the repository demonstrates a
   specific requirement.
+- **Cluster-wide scope needs a cluster-scoped reason.**
+  `rbac-clusterrole-namespaced-only` fires when a ClusterRole's rules
+  reference only namespaced resources — at that point a namespace-scoped Role
+  is strictly tighter. An operator watching its CR across namespaces
+  legitimately needs ClusterRole: classify with the watch scope as evidence.
+  The check is conservative (any cluster-scoped or wildcard resource in any
+  rule silences it), so a firing means every rule is namespaced.
+- **Write on RBAC objects is an escalation path.**
+  `rbac-write-rbac-escalation` fires on create/update/patch/delete on roles,
+  clusterroles, rolebindings, or clusterrolebindings. A ServiceAccount that
+  can write a ClusterRole can write itself cluster-admin — the verbs look
+  harmless in a list, which is why the standard dangerous-verb checks
+  (escalate, impersonate, bind) never catch this shape. Legitimate uses are
+  classification work: module operators installing operand RBAC (pattern (a)
+  in the module-operator recipe) and RBAC-scoping controllers. Check whether
+  the write is scoped with `resourceNames` to the objects the operator owns;
+  when it is not, scoping it is the fix, not an exemption.
 - A single replica or legitimate secret access does **not** justify a global
   exclusion of `minimum-three-replicas` or `access-to-secrets`. If HA is
   genuinely not required, propose a narrow object-level annotation as a

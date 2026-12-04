@@ -87,6 +87,18 @@ assessment:
   controller can be the **necessary consequence of pattern (a)** — classify as
   expected requirement when the operand's checked-in roles demonstrably
   require them.
+- **Write on RBAC objects** (`rbac-write-rbac-escalation`) is also a pattern
+  (a) consequence: a module operator that installs operand ClusterRoles and
+  ClusterRoleBindings must hold create (and often patch/delete) on them, and
+  the check fires on that rule. Classify as expected requirement when the
+  installed RBAC demonstrably requires it, and verify the write is scoped
+  with `resourceNames` to the operand objects wherever the operand set is
+  enumerable. An **unscoped** write on clusterroles/clusterrolebindings is
+  an observed issue even under pattern (a): it lets the controller mint any
+  role, not just the operand's. The feast module operator's deployed operand
+  shows both shapes in one role: broad unscoped create/delete/update on
+  clusterroles, plus a `resourceNames`-scoped delete/patch on the specific
+  global roles it manages.
 - Never recommend adding `escalate` or `bind` as a default fix, and never
   recommend stripping installation-required permissions just to pass a check.
 - Expected role-installation permissions do **not** excuse unrelated broad
