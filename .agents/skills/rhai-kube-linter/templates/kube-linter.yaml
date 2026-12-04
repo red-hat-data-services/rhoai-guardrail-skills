@@ -373,17 +373,19 @@ customChecks:
   # create to its own unscoped rule — not an escalation, and never a
   # remediation to prescribe: scoping create with resourceNames breaks
   # installation). An EMPTY list is unrestricted: the authorizer treats
-  # it as allowing every name. So is an empty-string ENTRY: the
-  # authorizer compares the rule entry against the requested object's
-  # name with no length guard, and create and collection requests carry
-  # an empty requested name, so a "" entry matches them all (create and
-  # deletecollection become effectively unscoped) while name-bearing
-  # verbs grant nothing, since no object is named "". The check
-  # therefore fires only on rules with no resourceNames, an empty one,
-  # or one containing an empty string; the apiGroups constraint
-  # keeps a custom resource merely named "roles" in a foreign API group
-  # out of the finding, and the wildcard resource (resources: ["*"])
-  # counts as an RBAC-object write in the RBAC group.
+  # it as allowing every name. So is an empty-string ENTRY, but only for
+  # the name-less verbs: the authorizer compares the rule entry against
+  # the requested object's name with no length guard, and create and
+  # collection requests carry an empty requested name, so a "" entry
+  # matches them all (create and deletecollection become effectively
+  # unscoped). Name-bearing verbs (get, update, patch, delete) authorize
+  # nothing under a "" entry — object names are never empty — which is
+  # a dead grant, not an unscoped one, and does not fire. The check
+  # therefore fires on rules with no resourceNames, an empty one, or an
+  # empty-string entry paired with a name-less verb; the apiGroups
+  # constraint keeps a custom resource merely named "roles" in a foreign
+  # API group out of the finding, and the wildcard resource
+  # (resources: ["*"]) counts as an RBAC-object write in the RBAC group.
   - name: "rbac-write-rbac-escalation"
     description: "RBAC rule grants write access to RBAC objects (escalation risk)"
     remediation: "Remove create/update/patch/delete on RBAC objects, or scope update/patch/delete with resourceNames to the specific objects the operator owns; create cannot be granted through a resourceNames rule and needs its own justified unscoped rule. Without escalate or bind this reshapes access only within the ServiceAccount's own permissions; with either, it is full self-escalation including cluster-admin"
@@ -405,6 +407,8 @@ customChecks:
             v == "create" || v == "update" || v == "patch" ||
             v == "delete" || v == "deletecollection" || v == "*") &&
           (!has(r.resourceNames) || dyn(r.resourceNames).size() == 0 ||
-           dyn(r.resourceNames).exists(n, n == "")))
+           (dyn(r.resourceNames).exists(n, n == "") &&
+            dyn(r.verbs).exists(v,
+              v == "create" || v == "deletecollection" || v == "*"))))
           ? "rule grants unscoped write access to RBAC objects; combined with escalate or bind this is full self-escalation, and it reshapes access up to the holder's permissions on its own"
           : ""

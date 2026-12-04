@@ -67,3 +67,20 @@ rules:
   verbs:
   - get
   - list
+---
+# An empty-string entry with a name-bearing verb: object names are
+# never empty, so patch authorizes nothing under it — a dead grant,
+# not an unscoped one.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: empty-name-patch-role
+rules:
+- apiGroups:
+  - rbac.authorization.k8s.io
+  resourceNames:
+  - ""
+  resources:
+  - clusterroles
+  verbs:
+  - patch
