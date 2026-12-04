@@ -212,6 +212,26 @@ validation they mispredicted two of the checks below.
   (`dnsconfig-options` when `dnsConfig` is set, `minimum-three-replicas`
   for HA-class services).
 
+## Commonly expected findings for this role
+
+Checks that frequently fire as "expected requirement" on operator
+manifests. Classification starting points only — every finding still
+needs manifest-specific evidence, but these give the team context for
+why a check fires on their operator when it wouldn't on a plain
+application. The RBAC rows expand in
+[Interpreting RBAC findings](#interpreting-rbac-findings--necessary-access-vs-unrelated-breadth)
+above.
+
+| Check | Why it fires on operators | Typical classification |
+|---|---|---|
+| `access-to-create-pods` | Operators that deploy or manage workloads need pod creation permissions | expected requirement (when scoped to the operator's namespace) |
+| `access-to-secrets` | Controllers read config, TLS certs, and credentials from Secrets | expected requirement only in the dedicated-rule shape; secrets sharing a rule with other resources is an observed issue (`rbac-secrets-mixed-resources`) |
+| `rbac-redundant-update-verb` | kubebuilder scaffolds generate the full verb set on owned resources | classify against the reconcile loop's actual verbs; fix the kubebuilder markers, not the generated artifact |
+| `wildcard-in-rules` | Some operators manage broad resource sets (all resources in their group) | expected requirement (when scoped to the operator's own CRD API group) |
+| `non-isolated-pod` | Operator namespaces often lack NetworkPolicies in the chart | observed issue (add a default-deny policy with allow rules for the API server, webhook traffic, and any other required ingress) |
+| `no-read-only-root-fs` | Controllers writing to `/tmp` (cert rotation, leader election files) | fix (narrow `emptyDir` mount at the required path, keep `readOnlyRootFilesystem` enabled) |
+| `latest-tag` | Scaffolded manifests from kubebuilder sometimes use `:latest` in dev overlays | observed issue (pin to a digest or tagged version) |
+
 ## Handoff
 
 Map observations to check decisions, narrow exception proposals, and concise

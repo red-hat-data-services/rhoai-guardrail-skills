@@ -14,6 +14,12 @@ traceable to a classified finding. No Secret values or credentials anywhere.
 Onboards <repository> to evidence-based kube-linter manifest validation
 (<Jira issue>, epic <epic>, follow-up of the <POC issue> POC).
 
+> **Readiness:** **<N> blocking findings** (fixed in this PR or tracked
+> below) · **<M> expected findings** (no action needed) · **<K>
+> informational** (review recommended) · **<P> pending exceptions**
+> (applied by the team). <One-line verdict: "Green — no blocking findings
+> remain" or "Advisory — <K> findings remain visible in Code Scanning".>
+
 - **`.kube-linter.yaml`** — check set adapted from the <baseline citation>;
   every adaptation is recorded inline with manifest evidence and a re-arm
   path
@@ -49,6 +55,18 @@ Each traceable to a finding above — applied by the remediation loop in
 a verified batch, or by the team:
 
 - <manifest fix and the finding it resolves>
+
+## Remaining findings to fix
+
+The team's work list, top-to-bottom: every observed issue NOT fixed in
+this PR, each with the linter's own remediation (or the specific YAML
+change to make), so the fix does not require reading the full
+classification table. Findings running in advisory mode belong here
+until fixed; the classification table above carries the evidence.
+
+| # | Check | Object | Fix |
+|---|---|---|---|
+| 1 | <check> | <kind/ns/name> | <remediation from the linter, or the specific YAML change to make> |
 
 When the pull request ships no manifest changes, state that instead: the
 findings are classified in <Jira issue> and left for follow-up, and the

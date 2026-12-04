@@ -148,6 +148,24 @@ containment comparison is yours, and it is static:
   operator RBAC; handle confirmed-necessary permissions via advisory
   mode.
 
+## Commonly expected findings for this role
+
+Module operators install and manage other operators — findings here
+reflect that broader mandate. Classification starting points only;
+every finding still needs manifest-specific evidence. The RBAC rows
+expand in the escalation-pattern section above.
+
+| Check | Why it fires on module operators | Typical classification |
+|---|---|---|
+| `access-to-create-pods` | Module operators deploy operand workloads (the whole point of the role) | expected requirement |
+| `access-to-secrets` | The module controller reads operand configuration from Secrets | expected requirement only in the dedicated-rule shape; a mixed rule is an observed issue |
+| `rbac-write-rbac-escalation` | Pattern (a): installing operand RBAC requires create on roles and bindings | expected requirement when the installed RBAC demonstrably requires it; unscoped update/patch/delete remains an observed issue (see the escalation-pattern section) |
+| `wildcard-in-rules` | Module operators manage diverse resource types across operand CRDs | expected requirement (when scoped to module CRD groups) |
+| `cluster-admin-role-binding` | Some module operators bind cluster-admin for platform-level operand installation | observed issue — investigate whether the operand actually needs it |
+| `non-isolated-pod` | Module namespaces rarely ship NetworkPolicies in the chart | observed issue (add a default-deny policy with allow rules for API-server ingress and egress, webhook traffic, and any operand-specific ports; an ingress-only default-deny does not affect egress) |
+| `latest-tag` | Operand images sometimes use floating tags in dev overlays | observed issue (pin to a digest) |
+| `default-service-account` | Operand workloads sometimes omit explicit service accounts | observed issue (create dedicated SAs) |
+
 ## Handoff
 
 Record the three workload classes, the containment comparison (or its missing
