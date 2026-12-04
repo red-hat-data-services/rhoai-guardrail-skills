@@ -22,6 +22,12 @@ candidate checks:
   (kubebuilder scaffolds `/healthz` and `/readyz` — a missing probe is usually
   a real gap), resource requests/limits, non-root security context,
   `readOnlyRootFilesystem`, no privilege escalation.
+- **Read-only root filesystem:** when `no-read-only-root-fs` fires, check
+  whether the controller writes to `/tmp` for certificate rotation or
+  leader-election files. Prefer a narrowly scoped `emptyDir` mount at the
+  required path while keeping `readOnlyRootFilesystem` enabled; classify an
+  exception as expected only when the write is demonstrated and cannot be
+  redirected. Do not disable the check globally.
 - **Availability:** leader election is normal for controllers; a single
   replica with leader election enabled is a deliberate design, not
   automatically a `minimum-three-replicas` defect.
