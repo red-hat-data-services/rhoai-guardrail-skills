@@ -251,6 +251,9 @@ customChecks:
   # is a dedicated secrets rule with only the verbs the controller uses.
   # Detection is the pattern itself; whether the verbs are all used is the
   # controller's behavior and stays in the recipe's classification.
+  # Kubernetes Secrets exist only in the core API group: the rule requires
+  # the rule's apiGroups to include the core group or a wildcard, so a
+  # custom resource named secrets in a foreign group does not fire it.
   - name: "rbac-secrets-mixed-resources"
     description: "Secrets must not share an RBAC rule with other resources"
     remediation: "Split secrets into a dedicated rule with only the verbs the controller needs (typically get/list/watch/create/patch/delete); secrets sharing a verb set with unrelated resources inherit that rule's broadest verb"
@@ -263,6 +266,8 @@ customChecks:
       check: |
         has(object.rules) && object.rules != null && dyn(object.rules).exists(r,
           has(r.resources) &&
+          has(r.apiGroups) &&
+          dyn(r.apiGroups).exists(g, g == "" || g == "*") &&
           dyn(r.resources).exists(res, res == "secrets") &&
           dyn(r.resources).size() > 1)
           ? "secrets share a rule with other resources; grant secrets their own rule with minimal verbs"
@@ -367,9 +372,12 @@ customChecks:
   # authorizes create (a dead grant, a misconfiguration to fix by moving
   # create to its own unscoped rule — not an escalation, and never a
   # remediation to prescribe: scoping create with resourceNames breaks
-  # installation). The check therefore fires only on rules with no
-  # resourceNames; the apiGroups constraint keeps a custom resource merely
-  # named "roles" in a foreign API group out of the finding.
+  # installation). An EMPTY list is unrestricted: the authorizer treats
+  # it as allowing every name. The check therefore fires only on rules
+  # with no resourceNames or an empty one; the apiGroups constraint
+  # keeps a custom resource merely named "roles" in a foreign API group
+  # out of the finding, and the wildcard resource (resources: ["*"])
+  # counts as an RBAC-object write in the RBAC group.
   - name: "rbac-write-rbac-escalation"
     description: "RBAC rule grants write access to RBAC objects (escalation risk)"
     remediation: "Remove create/update/patch/delete on RBAC objects, or scope update/patch/delete with resourceNames to the specific objects the operator owns; create cannot be granted through a resourceNames rule and needs its own justified unscoped rule. Without escalate or bind this reshapes access only within the ServiceAccount's own permissions; with either, it is full self-escalation including cluster-admin"
@@ -385,10 +393,11 @@ customChecks:
           dyn(r.apiGroups).exists(g, g == "rbac.authorization.k8s.io" || g == "*") &&
           dyn(r.resources).exists(res,
             res == "roles" || res == "clusterroles" ||
-            res == "rolebindings" || res == "clusterrolebindings") &&
+            res == "rolebindings" || res == "clusterrolebindings" ||
+            res == "*") &&
           dyn(r.verbs).exists(v,
             v == "create" || v == "update" || v == "patch" ||
             v == "delete" || v == "deletecollection" || v == "*") &&
-          !has(r.resourceNames))
+          (!has(r.resourceNames) || dyn(r.resourceNames).size() == 0))
           ? "rule grants unscoped write access to RBAC objects; combined with escalate or bind this is full self-escalation, and it reshapes access up to the holder's permissions on its own"
           : ""

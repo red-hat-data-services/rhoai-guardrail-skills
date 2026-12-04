@@ -48,6 +48,39 @@ rules:
   - list
   - watch
 ---
+# Wildcard resources with a write verb in the RBAC group must fire the
+# write-escalation check. A separate object: the CEL reports once per
+# object per check, so a rule inside manager-role would not be an
+# independent control.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: wildcard-resources-role
+rules:
+- apiGroups:
+  - rbac.authorization.k8s.io
+  resources:
+  - "*"
+  verbs:
+  - patch
+---
+# An empty resourceNames list is unrestricted in Kubernetes (the
+# authorizer treats it as allowing every name): the write must fire.
+# A Role keeps it out of the ClusterRole-scoped namespaced-only count.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: empty-resourcenames-role
+  namespace: app
+rules:
+- apiGroups:
+  - rbac.authorization.k8s.io
+  resources:
+  - roles
+  verbs:
+  - update
+  resourceNames: []
+---
 # deletecollection on RBAC objects must fire the write-escalation check;
 # a Role keeps it out of the ClusterRole-scoped namespaced-only count.
 apiVersion: rbac.authorization.k8s.io/v1

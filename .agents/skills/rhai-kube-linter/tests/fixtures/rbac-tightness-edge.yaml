@@ -50,3 +50,20 @@ rules:
   verbs:
   - create
   - get
+---
+# A foreign-group "secrets" custom resource is not a Kubernetes Secret
+# (Secrets exist only in the core group): the core-group constraint
+# must keep it out of the secrets-mixed finding.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: foreign-secrets
+rules:
+- apiGroups:
+  - example.com
+  resources:
+  - secrets
+  - widgets
+  verbs:
+  - get
+  - list

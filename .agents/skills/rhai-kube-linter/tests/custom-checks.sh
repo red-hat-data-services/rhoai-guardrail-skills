@@ -97,7 +97,7 @@ assert 'aggregate roles and dead grants stay silent' 0 "$skill/tests/fixtures/rb
 assert 'namespaced-only ClusterRole fires' 1 "$skill/tests/fixtures/rbac-tightness-positive.yaml" rbac-clusterrole-namespaced-only
 assert 'ClusterRole with a cluster-scoped rule stays silent' 0 "$skill/tests/fixtures/rbac-tightness-negative.yaml" rbac-clusterrole-namespaced-only
 assert 'aggregate roles and dead grants stay silent' 0 "$skill/tests/fixtures/rbac-tightness-edge.yaml" rbac-clusterrole-namespaced-only
-assert 'unscoped write on RBAC objects fires' 2 "$skill/tests/fixtures/rbac-tightness-positive.yaml" rbac-write-rbac-escalation
+assert 'unscoped write on RBAC objects fires' 4 "$skill/tests/fixtures/rbac-tightness-positive.yaml" rbac-write-rbac-escalation
 assert 'resourceNames-scoped write and read-only RBAC access stay silent' 0 "$skill/tests/fixtures/rbac-tightness-negative.yaml" rbac-write-rbac-escalation
 assert 'foreign-group roles and resourceNames-scoped create stay silent' 0 "$skill/tests/fixtures/rbac-tightness-edge.yaml" rbac-write-rbac-escalation
 
