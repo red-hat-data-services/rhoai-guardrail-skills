@@ -388,7 +388,7 @@ customChecks:
             res == "rolebindings" || res == "clusterrolebindings") &&
           dyn(r.verbs).exists(v,
             v == "create" || v == "update" || v == "patch" ||
-            v == "delete" || v == "*") &&
+            v == "delete" || v == "deletecollection" || v == "*") &&
           !has(r.resourceNames))
           ? "rule grants unscoped write access to RBAC objects; combined with escalate or bind this is full self-escalation, and it reshapes access up to the holder's permissions on its own"
           : ""

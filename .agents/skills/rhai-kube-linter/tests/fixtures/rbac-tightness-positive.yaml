@@ -47,3 +47,18 @@ rules:
   - get
   - list
   - watch
+---
+# deletecollection on RBAC objects must fire the write-escalation check;
+# a Role keeps it out of the ClusterRole-scoped namespaced-only count.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: collection-deleter
+  namespace: app
+rules:
+- apiGroups:
+  - rbac.authorization.k8s.io
+  resources:
+  - rolebindings
+  verbs:
+  - deletecollection
