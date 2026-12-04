@@ -197,6 +197,14 @@ Summarize in the conversation and write a file only when requested.
 - **Check selection.** Decisions and manifest evidence.
 - **Findings.** Profile, check, resource, evidence, and classification
   (observed issue, expected requirement, rendering/tool limit, or unresolved).
+- **Verdict.** One line up front: blocking findings (fix before merge),
+  expected findings (no action), informational (review recommended), and
+  pending exceptions (the team applies them). The verdict requires
+  successful render AND lint stages — a failed render means zero findings
+  were evaluated, so the verdict is "assessment incomplete," never "ready
+  to onboard." Expected findings still fail the lint command until the
+  proposed exceptions are applied; the pending-exceptions count reflects
+  that.
 - **Outcome.** Findings policy, stage exit statuses, and coverage gaps.
 - **Proposals.** Narrow exceptions with rationale, onboarding diff, and canonical command.
 
