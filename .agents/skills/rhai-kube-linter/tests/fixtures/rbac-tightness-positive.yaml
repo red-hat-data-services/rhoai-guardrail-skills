@@ -95,3 +95,20 @@ rules:
   - rolebindings
   verbs:
   - deletecollection
+---
+# An empty-string resourceNames entry is never a valid object name, and
+# the authorizer matches it against the absent name of create and
+# collection requests, making those verbs effectively unscoped.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: empty-name-role
+rules:
+- apiGroups:
+  - rbac.authorization.k8s.io
+  resourceNames:
+  - ""
+  resources:
+  - clusterroles
+  verbs:
+  - create

@@ -373,8 +373,14 @@ customChecks:
   # create to its own unscoped rule — not an escalation, and never a
   # remediation to prescribe: scoping create with resourceNames breaks
   # installation). An EMPTY list is unrestricted: the authorizer treats
-  # it as allowing every name. The check therefore fires only on rules
-  # with no resourceNames or an empty one; the apiGroups constraint
+  # it as allowing every name. So is an empty-string ENTRY: the
+  # authorizer compares the rule entry against the requested object's
+  # name with no length guard, and create and collection requests carry
+  # an empty requested name, so a "" entry matches them all (create and
+  # deletecollection become effectively unscoped) while name-bearing
+  # verbs grant nothing, since no object is named "". The check
+  # therefore fires only on rules with no resourceNames, an empty one,
+  # or one containing an empty string; the apiGroups constraint
   # keeps a custom resource merely named "roles" in a foreign API group
   # out of the finding, and the wildcard resource (resources: ["*"])
   # counts as an RBAC-object write in the RBAC group.
@@ -398,6 +404,7 @@ customChecks:
           dyn(r.verbs).exists(v,
             v == "create" || v == "update" || v == "patch" ||
             v == "delete" || v == "deletecollection" || v == "*") &&
-          (!has(r.resourceNames) || dyn(r.resourceNames).size() == 0))
+          (!has(r.resourceNames) || dyn(r.resourceNames).size() == 0 ||
+           dyn(r.resourceNames).exists(n, n == "")))
           ? "rule grants unscoped write access to RBAC objects; combined with escalate or bind this is full self-escalation, and it reshapes access up to the holder's permissions on its own"
           : ""
