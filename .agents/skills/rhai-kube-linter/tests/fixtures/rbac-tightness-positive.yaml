@@ -2,8 +2,7 @@
 # Object 1 reproduces the real pre-fix data-connect-hub manager-role
 # shape: secrets mixed into a broad verb set with update next to patch,
 # plus an unscoped write on RBAC objects. Object 2 is a ClusterRole
-# whose rules reference only namespaced resources. Object 3 shows that
-# resourceNames cannot scope a create: the rule still fires.
+# whose rules reference only known-namespaced resources.
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -48,19 +47,3 @@ rules:
   - get
   - list
   - watch
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata:
-  name: operand-installer-role
-  namespace: app
-rules:
-- apiGroups:
-  - rbac.authorization.k8s.io
-  resourceNames:
-  - operand-role
-  resources:
-  - roles
-  verbs:
-  - create
-  - get

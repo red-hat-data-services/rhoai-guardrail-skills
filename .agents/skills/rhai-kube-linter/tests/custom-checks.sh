@@ -77,18 +77,28 @@ assert 'cross-namespace subject fires' 1 "$skill/tests/fixtures/sa-subject-exist
 assert 'same-namespace and explicit-namespace subjects stay silent' 0 "$skill/tests/fixtures/sa-subject-exists-negative.yaml"
 
 # RBAC tightness controls. The positive fixture reproduces the real
-# data-connect-hub manager-role shape (secrets mixed into a broad verb set
-# with update next to patch, plus a separate unscoped RBAC-write rule and a
-# namespaced-only ClusterRole); the negative fixture is the post-fix shape
-# (dedicated secrets rule, patch without update, resourceNames-scoped RBAC
-# write, cluster-scoped namespace watch justifying the ClusterRole).
+# data-connect-hub manager-role shape (secrets mixed into a broad verb
+# set with update next to patch, plus a separate unscoped RBAC-write
+# rule and a namespaced-only ClusterRole); the negative fixture is the
+# post-fix shape (dedicated secrets rule, patch without update,
+# resourceNames-scoped RBAC write, cluster-scoped namespace watch
+# justifying the ClusterRole); the edge fixture covers the shapes that
+# must stay silent without CEL evaluation errors: aggregate ClusterRoles
+# (rules serialize as null), a custom resource named "roles" in a
+# foreign API group, and create under resourceNames (a dead grant: the
+# authorizer matches resourceNames only against the requested object's
+# name, which a create request does not carry).
 assert 'secrets mixed with other resources fires' 1 "$skill/tests/fixtures/rbac-tightness-positive.yaml" rbac-secrets-mixed-resources
 assert 'dedicated secrets rule stays silent' 0 "$skill/tests/fixtures/rbac-tightness-negative.yaml" rbac-secrets-mixed-resources
+assert 'aggregate roles and dead grants stay silent' 0 "$skill/tests/fixtures/rbac-tightness-edge.yaml" rbac-secrets-mixed-resources
 assert 'update next to patch fires' 1 "$skill/tests/fixtures/rbac-tightness-positive.yaml" rbac-redundant-update-verb
 assert 'patch without update stays silent' 0 "$skill/tests/fixtures/rbac-tightness-negative.yaml" rbac-redundant-update-verb
+assert 'aggregate roles and dead grants stay silent' 0 "$skill/tests/fixtures/rbac-tightness-edge.yaml" rbac-redundant-update-verb
 assert 'namespaced-only ClusterRole fires' 1 "$skill/tests/fixtures/rbac-tightness-positive.yaml" rbac-clusterrole-namespaced-only
 assert 'ClusterRole with a cluster-scoped rule stays silent' 0 "$skill/tests/fixtures/rbac-tightness-negative.yaml" rbac-clusterrole-namespaced-only
-assert 'unscoped write on RBAC objects fires (2 findings: unscoped rule and create that resourceNames cannot scope)' 2 "$skill/tests/fixtures/rbac-tightness-positive.yaml" rbac-write-rbac-escalation
+assert 'aggregate roles and dead grants stay silent' 0 "$skill/tests/fixtures/rbac-tightness-edge.yaml" rbac-clusterrole-namespaced-only
+assert 'unscoped write on RBAC objects fires' 1 "$skill/tests/fixtures/rbac-tightness-positive.yaml" rbac-write-rbac-escalation
 assert 'resourceNames-scoped write and read-only RBAC access stay silent' 0 "$skill/tests/fixtures/rbac-tightness-negative.yaml" rbac-write-rbac-escalation
+assert 'foreign-group roles and resourceNames-scoped create stay silent' 0 "$skill/tests/fixtures/rbac-tightness-edge.yaml" rbac-write-rbac-escalation
 
 exit "$failures"

@@ -105,21 +105,38 @@ copy (fix the artifact; realign the markers as a team follow-up).
   specific requirement.
 - **Cluster-wide scope needs a cluster-scoped reason.**
   `rbac-clusterrole-namespaced-only` fires when a ClusterRole's rules
-  reference only namespaced resources — at that point a namespace-scoped Role
-  is strictly tighter. An operator watching its CR across namespaces
-  legitimately needs ClusterRole: classify with the watch scope as evidence.
-  The check is conservative (any cluster-scoped or wildcard resource in any
-  rule silences it), so a firing means every rule is namespaced.
-- **Write on RBAC objects is an escalation path.**
-  `rbac-write-rbac-escalation` fires on create/update/patch/delete on roles,
-  clusterroles, rolebindings, or clusterrolebindings. A ServiceAccount that
-  can write a ClusterRole can write itself cluster-admin — the verbs look
-  harmless in a list, which is why the standard dangerous-verb checks
-  (escalate, impersonate, bind) never catch this shape. Legitimate uses are
-  classification work: module operators installing operand RBAC (pattern (a)
-  in the module-operator recipe) and RBAC-scoping controllers. Check whether
-  the write is scoped with `resourceNames` to the objects the operator owns;
-  when it is not, scoping it is the fix, not an exemption.
+  reference only resources known to be namespaced — at that point a
+  namespace-scoped Role is strictly tighter. The check is an allowlist of
+  built-in namespaced resources, silent on anything it cannot classify:
+  custom resources (their scope lives in the CRD, unreadable by a
+  per-object check), subresource forms like pods/exec, and wildcards. A
+  firing therefore means every rule references built-in namespaced
+  resources; classify it against the controller's watch scope, and check
+  whether the ClusterRole is bound only through RoleBindings — that shape
+  is already effectively namespace-scoped. A custom resource the operator
+  watches never triggers this check; assess its scope from the CRD
+  directly.
+- **Unscoped write on RBAC objects is a standing escalation risk.**
+  `rbac-write-rbac-escalation` fires on unscoped create/update/patch/delete
+  on roles, clusterroles, rolebindings, or clusterrolebindings in the RBAC
+  API group. The escalation semantics are conditional, not automatic: the
+  API server rejects a role write that adds permissions the writer does
+  not hold and a binding to a role the writer does not fully hold, unless
+  the writer also carries `escalate` or `bind`. Write-on-RBAC alone
+  reshapes access only within the holder's own permissions — but it is the
+  standing precondition that composes into full self-escalation the moment
+  `escalate` or `bind` appears, which is why the broad write is flagged
+  regardless. Rules scoped with `resourceNames` never fire the check: a
+  non-empty `resourceNames` list makes a rule grant scoped access (get,
+  update, patch, delete on the named objects; list/watch with a matching
+  metadata.name field selector) or nothing at all (create carries no name
+  at authorization time, so a `resourceNames` rule never authorizes it —
+  a dead grant and a misconfiguration, not an escalation). Module
+  operators installing operand RBAC (pattern (a) in the module-operator
+  recipe) and RBAC-scoping controllers are the legitimate shapes; scope
+  update/patch/delete with `resourceNames` wherever the operand set is
+  enumerable, and give create its own separately justified unscoped rule —
+  never prescribe `resourceNames` for create, it breaks installation.
 - A single replica or legitimate secret access does **not** justify a global
   exclusion of `minimum-three-replicas` or `access-to-secrets`. If HA is
   genuinely not required, propose a narrow object-level annotation as a

@@ -261,7 +261,7 @@ customChecks:
         - Role
     params:
       check: |
-        has(object.rules) && dyn(object.rules).exists(r,
+        has(object.rules) && object.rules != null && dyn(object.rules).exists(r,
           has(r.resources) &&
           dyn(r.resources).exists(res, res == "secrets") &&
           dyn(r.resources).size() > 1)
@@ -273,7 +273,10 @@ customChecks:
   # objects. kubebuilder scaffolds generate the full verb set on owned
   # resources, so this fires on most generated roles — the finding is the
   # starting point for checking which verbs the reconcile loop actually
-  # uses, not an automatic defect.
+  # uses, not an automatic defect. The null guard matters: aggregate
+  # ClusterRoles serialize rules as null, and a CEL evaluation error fires
+  # on every scoped object (per the cel-expression template's semantics),
+  # which the severity layer would classify as a finding.
   - name: "rbac-redundant-update-verb"
     description: "RBAC rule grants both update and patch; patch is sufficient for controllers"
     remediation: "Remove the update verb; controllers reconcile with patch, and update on top of patch is an over-grant unless the controller demonstrably replaces whole objects"
@@ -284,27 +287,34 @@ customChecks:
         - Role
     params:
       check: |
-        has(object.rules) && dyn(object.rules).exists(r,
+        has(object.rules) && object.rules != null && dyn(object.rules).exists(r,
           has(r.verbs) &&
           dyn(r.verbs).exists(v, v == "update") &&
           dyn(r.verbs).exists(v, v == "patch"))
           ? "rule grants both update and patch; remove update unless full-object replacement is required"
           : ""
-  # Flags ClusterRoles whose rules reference only namespaced resources.
-  # A ClusterRole + ClusterRoleBinding exposes every namespace to the
-  # ServiceAccount; when no rule needs a cluster-scoped resource (or a
-  # cross-namespace watch), a namespace-scoped Role is the tighter grant.
-  # Conservative by construction: it fires only when EVERY rule is
-  # namespaced, against a hardcoded list of cluster-scoped resources
-  # (nodes, namespaces, persistentvolumes, clusterroles, CRDs, webhook
-  # configurations, storage classes, and the rest); any cluster-scoped
-  # or wildcard resource silences it. A ClusterRole reading roles or
-  # rolebindings (both namespaced) still fires — that is intended: the
-  # tighter form is a Role. Operators watching their CR across
-  # namespaces legitimately need ClusterRole — classify with the watch
-  # scope evidence, see the operator recipe.
+  # Flags ClusterRoles whose rules reference only resources KNOWN to be
+  # namespaced. A ClusterRole + ClusterRoleBinding exposes every namespace
+  # to the ServiceAccount; when every rule is a built-in namespaced
+  # resource, a namespace-scoped Role is the strictly tighter grant.
+  # Allowlist of built-in (API group, resource) pairs, not a blocklist:
+  # a custom resource's scope lives in its CRD (spec.scope), which a
+  # per-object check cannot read, so any resource outside the
+  # known-namespaced set, any rule with a resource named like a built-in
+  # but in a foreign API group, and any wildcard keeps the check silent —
+  # a cluster-scoped custom resource would otherwise be directed to a
+  # Role, which cannot grant that access at all. Consequences:
+  # subresource forms (pods/log, pods/exec) read as unknown and stay
+  # silent. A ClusterRole reading roles or rolebindings (both namespaced,
+  # in the RBAC group) still fires — that is intended: the tighter form
+  # is a Role. Operators watching their CR across namespaces legitimately
+  # need ClusterRole, and custom resources keep the check silent anyway —
+  # classify with watch-scope evidence where it does fire, see the
+  # operator recipe. A ClusterRole referenced only by RoleBindings is
+  # effectively namespace-scoped already; the
+  # k8s-rolebinding-references-clusterrole signal covers that shape.
   - name: "rbac-clusterrole-namespaced-only"
-    description: "ClusterRole grants only namespaced resources; use a namespace-scoped Role"
+    description: "ClusterRole grants only known-namespaced resources; use a namespace-scoped Role"
     remediation: "Replace the ClusterRole with a namespace-scoped Role and RoleBinding unless the controller genuinely requires cross-namespace access; document the justification when cluster-wide scope is kept"
     template: "cel-expression"
     scope:
@@ -312,50 +322,57 @@ customChecks:
         - ClusterRole
     params:
       check: |
-        has(object.rules) && dyn(object.rules).size() > 0 &&
-        !dyn(object.rules).exists(r,
-          !has(r.resources) ||
-          dyn(r.resources).exists(res,
-            res == "*" || res == "namespaces" || res == "nodes" ||
-            res == "persistentvolumes" || res == "componentstatuses" ||
-            res == "clusterroles" || res == "clusterrolebindings" ||
-            res == "storageclasses" || res == "volumeattachments" ||
-            res == "csidrivers" || res == "csinodes" ||
-            res == "customresourcedefinitions" ||
-            res == "mutatingwebhookconfigurations" ||
-            res == "validatingwebhookconfigurations" ||
-            res == "validatingadmissionpolicies" ||
-            res == "validatingadmissionpolicybindings" ||
-            res == "mutatingadmissionpolicies" ||
-            res == "priorityclasses" || res == "runtimeclasses" ||
-            res == "ingressclasses" || res == "clustercidrs" ||
-            res == "ipaddresses" || res == "apiservices" ||
-            res == "flowschemas" || res == "prioritylevelconfigurations" ||
-            res == "certificatesigningrequests"))
-          ? "ClusterRole rules reference only namespaced resources; use a namespace-scoped Role and RoleBinding"
+        has(object.rules) && object.rules != null && dyn(object.rules).size() > 0 &&
+        dyn(object.rules).all(r,
+          has(r.resources) && has(r.apiGroups) &&
+          dyn(r.apiGroups).all(g,
+            g == "" || g == "apps" || g == "batch" || g == "autoscaling" ||
+            g == "coordination.k8s.io" || g == "networking.k8s.io" ||
+            g == "rbac.authorization.k8s.io" || g == "policy" ||
+            g == "discovery.k8s.io") &&
+          dyn(r.resources).all(res,
+            res == "pods" || res == "bindings" || res == "configmaps" ||
+            res == "endpoints" || res == "events" || res == "limitranges" ||
+            res == "persistentvolumeclaims" || res == "podtemplates" ||
+            res == "replicationcontrollers" || res == "secrets" ||
+            res == "serviceaccounts" || res == "services" ||
+            res == "controllerrevisions" || res == "daemonsets" ||
+            res == "deployments" || res == "replicasets" ||
+            res == "statefulsets" || res == "horizontalpodautoscalers" ||
+            res == "cronjobs" || res == "jobs" || res == "leases" ||
+            res == "ingresses" || res == "networkpolicies" ||
+            res == "poddisruptionbudgets" || res == "endpointslices" ||
+            res == "roles" || res == "rolebindings"))
+          ? "ClusterRole rules reference only known-namespaced resources; use a namespace-scoped Role and RoleBinding"
           : ""
   # Flags RBAC rules granting write verbs on RBAC objects (roles,
-  # clusterroles, rolebindings, clusterrolebindings). The Kubernetes API
-  # server's RBAC escalation restrictions stop a role from granting
-  # permissions its author does not hold — but a ServiceAccount that can
-  # CREATE or MODIFY a ClusterRole/ClusterRoleBinding holds exactly the
-  # permissions needed to write itself cluster-admin. Write-on-RBAC is
-  # therefore an escalation path equivalent to the escalate verb, while
-  # looking harmless in a verb list. Legitimate uses exist and are
-  # classification work, not exemptions: module operators that install
-  # operand RBAC (pattern (a) in the module-operator recipe — hold every
-  # permission the operand grants) and RBAC-scoping controllers. The
-  # check skips rules scoped with resourceNames whose verbs
-  # resourceNames can actually constrain (get, update, patch, delete on
-  # named objects) — that is the tight shape, firing on it would noise
-  # the signal. It still fires when a resourceNames rule grants create,
-  # list, or watch: resourceNames cannot constrain those (the object
-  # does not exist yet, or the request is collection-scoped), so such a
-  # rule is effectively unscoped. Prefer resourceNames scoping as the
-  # fix when it is absent and the operand set is enumerable.
+  # clusterroles, rolebindings, clusterrolebindings) in the RBAC API group
+  # (or a wildcard group). Escalation semantics, precisely: the API server
+  # rejects a role create/update that adds permissions the writer does not
+  # hold, and a binding to a role the writer does not fully hold, unless
+  # the writer also carries escalate or bind. Write-on-RBAC alone therefore
+  # reshapes access only up to the writer's own permissions — but it is
+  # the standing precondition: combined with escalate or bind (granted
+  # separately, possibly later, possibly to the identity that next holds
+  # this role) it composes into full self-escalation, which is why CIS and
+  # least-privilege practice flag the broad write regardless. Legitimate
+  # uses are classification work, not exemptions: module operators that
+  # install operand RBAC (pattern (a) in the module-operator recipe) and
+  # RBAC-scoping controllers.
+  # resourceNames: a non-empty list makes the rule grant scoped access or
+  # nothing — the authorizer matches resourceNames only against the
+  # requested object's name, and update/patch/delete/get are name-bearing,
+  # list/watch require a matching metadata.name field selector, and create
+  # carries no name at authorization time so a resourceNames rule NEVER
+  # authorizes create (a dead grant, a misconfiguration to fix by moving
+  # create to its own unscoped rule — not an escalation, and never a
+  # remediation to prescribe: scoping create with resourceNames breaks
+  # installation). The check therefore fires only on rules with no
+  # resourceNames; the apiGroups constraint keeps a custom resource merely
+  # named "roles" in a foreign API group out of the finding.
   - name: "rbac-write-rbac-escalation"
-    description: "RBAC rule grants write access to RBAC objects (escalation path)"
-    remediation: "Remove create/update/patch/delete on RBAC objects, or scope them with resourceNames to the specific objects the operator owns; a ServiceAccount that can write RBAC objects can grant itself any permission, including cluster-admin"
+    description: "RBAC rule grants write access to RBAC objects (escalation risk)"
+    remediation: "Remove create/update/patch/delete on RBAC objects, or scope update/patch/delete with resourceNames to the specific objects the operator owns; create cannot be granted through a resourceNames rule and needs its own justified unscoped rule. Without escalate or bind this reshapes access only within the ServiceAccount's own permissions; with either, it is full self-escalation including cluster-admin"
     template: "cel-expression"
     scope:
       objectKinds:
@@ -363,16 +380,15 @@ customChecks:
         - Role
     params:
       check: |
-        has(object.rules) && dyn(object.rules).exists(r,
-          has(r.resources) && has(r.verbs) &&
+        has(object.rules) && object.rules != null && dyn(object.rules).exists(r,
+          has(r.resources) && has(r.verbs) && has(r.apiGroups) &&
+          dyn(r.apiGroups).exists(g, g == "rbac.authorization.k8s.io" || g == "*") &&
           dyn(r.resources).exists(res,
             res == "roles" || res == "clusterroles" ||
             res == "rolebindings" || res == "clusterrolebindings") &&
           dyn(r.verbs).exists(v,
             v == "create" || v == "update" || v == "patch" ||
             v == "delete" || v == "*") &&
-          (!has(r.resourceNames) ||
-           dyn(r.verbs).exists(v,
-             v == "create" || v == "*" || v == "list" || v == "watch")))
-          ? "rule grants write access to RBAC objects; this allows self-escalation to any permission"
+          !has(r.resourceNames))
+          ? "rule grants unscoped write access to RBAC objects; combined with escalate or bind this is full self-escalation, and it reshapes access up to the holder's permissions on its own"
           : ""
