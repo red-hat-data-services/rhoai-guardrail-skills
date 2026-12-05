@@ -18,7 +18,11 @@ Onboards <repository> to evidence-based kube-linter manifest validation
 > below) · **<M> expected findings** (no action needed) · **<K>
 > informational** (review recommended) · **<P> pending exceptions**
 > (applied by the team). <One-line verdict: "Green — no blocking findings
-> remain" or "Advisory — <K> findings remain visible in Code Scanning".>
+> remain" or "Advisory — <K> findings remain visible in Code Scanning"
+> (both require successful render AND lint stages; expected findings
+> still fail the lint command until the pending exceptions are applied),
+> or "Assessment incomplete — <render|lint> failed" (zero findings were
+> evaluated; no ready verdict).>
 
 - **`.kube-linter.yaml`** — check set adapted from the <baseline citation>;
   every adaptation is recorded inline with manifest evidence and a re-arm
