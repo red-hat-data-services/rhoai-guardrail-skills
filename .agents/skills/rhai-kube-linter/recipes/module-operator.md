@@ -87,6 +87,26 @@ assessment:
   controller can be the **necessary consequence of pattern (a)** — classify as
   expected requirement when the operand's checked-in roles demonstrably
   require them.
+- **Write on RBAC objects** (`rbac-write-rbac-escalation`) is also a pattern
+  (a) consequence: a module operator that installs operand ClusterRoles and
+  ClusterRoleBindings must hold create (and often patch/delete) on them, and
+  the check fires on that rule when it is unscoped. Classify as expected
+  requirement when the installed RBAC demonstrably requires it. The tight
+  shape for the verbs `resourceNames` can constrain: scope update, patch, and
+  delete with `resourceNames` to the operand objects wherever the operand set
+  is enumerable. **Create cannot be scoped that way and must not be
+  prescribed as such**: a create request carries no object name at
+  authorization time, so a `resourceNames` rule never authorizes create —
+  scoping create with `resourceNames` silently breaks operand installation.
+  Installation-time create needs its own unscoped rule, which the check will
+  keep flagging; classify it as pattern (a) with the operand RBAC as
+  evidence. An **unscoped** update/patch/delete on clusterroles or
+  clusterrolebindings remains an observed issue even under pattern (a): it
+  lets the controller reshape any role's access within its own permissions,
+  not just the operand's. The feast module operator's deployed operand shows
+  the contrast in one role: broad unscoped create/delete/update on
+  clusterroles, plus a `resourceNames`-scoped delete/patch on the specific
+  global roles it manages.
 - Never recommend adding `escalate` or `bind` as a default fix, and never
   recommend stripping installation-required permissions just to pass a check.
 - Expected role-installation permissions do **not** excuse unrelated broad
@@ -127,6 +147,24 @@ containment comparison is yours, and it is static:
   config exclusions with justification. Never propose exempting all
   operator RBAC; handle confirmed-necessary permissions via advisory
   mode.
+
+## Commonly expected findings for this role
+
+Module operators install and manage other operators — findings here
+reflect that broader mandate. Classification starting points only;
+every finding still needs manifest-specific evidence. The RBAC rows
+expand in the escalation-pattern section above.
+
+| Check | Why it fires on module operators | Typical classification |
+|---|---|---|
+| `access-to-create-pods` | Module operators deploy operand workloads (the whole point of the role) | expected requirement |
+| `access-to-secrets` | The module controller reads operand configuration from Secrets | expected requirement only in the dedicated-rule shape; a mixed rule is an observed issue |
+| `rbac-write-rbac-escalation` | Pattern (a): installing operand RBAC requires create on roles and bindings | expected requirement when the installed RBAC demonstrably requires it; unscoped update/patch/delete remains an observed issue (see the escalation-pattern section) |
+| `wildcard-in-rules` | Module operators manage diverse resource types across operand CRDs | expected requirement (when scoped to module CRD groups) |
+| `cluster-admin-role-binding` | Some module operators bind cluster-admin for platform-level operand installation | observed issue — investigate whether the operand actually needs it |
+| `non-isolated-pod` | Module namespaces rarely ship NetworkPolicies in the chart | observed issue (add a default-deny policy with allow rules for API-server ingress and egress, webhook traffic, and any operand-specific ports; an ingress-only default-deny does not affect egress) |
+| `latest-tag` | Operand images sometimes use floating tags in dev overlays | observed issue (pin to a digest) |
+| `default-service-account` | Operand workloads sometimes omit explicit service accounts | observed issue (create dedicated SAs) |
 
 ## Handoff
 

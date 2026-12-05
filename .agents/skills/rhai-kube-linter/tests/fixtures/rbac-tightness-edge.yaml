@@ -1,0 +1,69 @@
+# RBAC tightness edge controls: must stay SILENT on all four checks,
+# with no CEL evaluation errors, and the fixture must exit 0 against
+# the full baseline config.
+# Object 1: aggregate ClusterRole — the Go-to-JSON roundtrip serializes
+# absent rules as null, and an unguarded CEL expression errors on every
+# scoped object (an evaluation error is reported as a diagnostic, which
+# the severity layer would classify as a finding).
+# Object 2: a custom resource named "roles" in a foreign API group — the
+# write-escalation check constrains apiGroups to rbac.authorization.k8s.io
+# (or wildcard), so this must not fire it.
+# Object 3: create on RBAC objects under resourceNames — a dead grant,
+# not an escalation: create carries no object name at authorization
+# time, so a resourceNames rule never authorizes create at all.
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: aggregate-view
+aggregationRule:
+  clusterRoleSelectors:
+  - matchLabels:
+      rbac.example.com/aggregate-to-view: "true"
+rules: null
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: custom-crd-role
+rules:
+- apiGroups:
+  - example.com
+  resources:
+  - roles
+  verbs:
+  - create
+  - delete
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: operand-installer-role
+  namespace: app
+rules:
+- apiGroups:
+  - rbac.authorization.k8s.io
+  resourceNames:
+  - operand-role
+  resources:
+  - roles
+  verbs:
+  - create
+  - get
+---
+# A foreign-group "secrets" custom resource is not a Kubernetes Secret
+# (Secrets exist only in the core group): the core-group constraint
+# must keep it out of the secrets-mixed finding.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: foreign-secrets
+rules:
+- apiGroups:
+  - example.com
+  resources:
+  - secrets
+  - widgets
+  verbs:
+  - get
+  - list
