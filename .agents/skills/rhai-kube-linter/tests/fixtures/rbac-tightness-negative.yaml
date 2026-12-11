@@ -1,0 +1,65 @@
+# RBAC tightness negative controls: must stay SILENT, and the fixture
+# must exit 0 against the full baseline config.
+# The post-fix shape: secrets in a dedicated rule without update, a
+# cluster-scoped namespace watch justifying the ClusterRole, a
+# resourceNames-scoped delete/patch on the specific rolebindings the
+# operator manages (verbs resourceNames can constrain), and read-only
+# RBAC reference access.
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: manager-role
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - namespaces
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - ""
+  resources:
+  - secrets
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+- apiGroups:
+  - rbac.authorization.k8s.io
+  resourceNames:
+  - operand-global-read
+  - operand-global-read-write
+  resources:
+  - rolebindings
+  verbs:
+  - delete
+  - patch
+- apiGroups:
+  - rbac.authorization.k8s.io
+  resources:
+  - roles
+  - rolebindings
+  verbs:
+  - get
+  - list
+  - watch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: viewer-role
+  namespace: app
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - configmaps
+  verbs:
+  - get
+  - list
+  - watch

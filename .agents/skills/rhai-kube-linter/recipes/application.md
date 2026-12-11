@@ -57,6 +57,22 @@ evidence; propose narrow exceptions only with justification:
   manifest) is a rendering-context observation — state the assumption that the
   account exists at install time, and mark the dependency in the report.
 
+## Commonly expected findings for this role
+
+Plain application workloads have the fewest legitimate exceptions — most
+findings here are real issues to fix. The few that commonly classify as
+expected:
+
+| Check | Why it fires on applications | Typical classification |
+|---|---|---|
+| `exposed-services` | Ingress controllers or load balancers intentionally expose NodePort/LoadBalancer | expected requirement (with documented intent) |
+| `no-liveness-probe` / `no-readiness-probe` | Jobs and CronJobs don't need probes | expected requirement (for one-shot workloads only) |
+| `non-existent-service-account` | SA created by a platform or another chart | rendering-context observation (state the dependency) |
+
+Everything else — securityContext, NetworkPolicy, image tags, resource
+requirements — is typically an observed issue for applications. Don't
+classify as expected without explicit evidence of intent.
+
 ## Handoff
 
 Map every observation to a check decision or exception scope with concise
