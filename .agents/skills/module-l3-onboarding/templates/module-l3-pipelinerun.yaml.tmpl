@@ -171,8 +171,9 @@ spec:
                 #!/usr/bin/env bash
                 set -euo pipefail
                 [[ -z "$OPERATOR_IMAGE_KEY" || "$OPERATOR_IMAGE_KEY" =~ ^RELATED_IMAGE_[A-Z0-9_]+$ ]]
-                names=$(yq -c '[.relatedImages[]?.name]' "$IMAGE_NAMES")
-                definition_names=$(yq -c '[.spec.relatedImages[]?]' "$MODULE_DEFINITION")
+                # Invoke the pinned Python yq package explicitly to avoid resolving a different yq binary.
+                names=$(python3 -m yq -c '[.relatedImages[]?.name]' "$IMAGE_NAMES")
+                definition_names=$(python3 -m yq -c '[.spec.relatedImages[]?]' "$MODULE_DEFINITION")
                 jq -e --argjson names "$names" --argjson definition_names "$definition_names" \
                   --arg key "$OPERATOR_IMAGE_KEY" --arg image "$OPERATOR_IMAGE" '
                   def pinned: type == "string" and test("^[^[:space:]@]+@sha256:[a-f0-9]{64}$");
