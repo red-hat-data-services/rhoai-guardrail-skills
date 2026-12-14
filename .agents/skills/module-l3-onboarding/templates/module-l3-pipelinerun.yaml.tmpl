@@ -171,12 +171,8 @@ spec:
                 #!/usr/bin/env bash
                 set -euo pipefail
                 [[ -z "$OPERATOR_IMAGE_KEY" || "$OPERATOR_IMAGE_KEY" =~ ^RELATED_IMAGE_[A-Z0-9_]+$ ]]
-                names=$(awk '$1 == "-" && $2 == "name:" {print $3}' "$IMAGE_NAMES" | jq -Rn '[inputs]')
-                definition_names=$(awk '
-                  /^  relatedImages:[[:space:]]*($|#)/ { related = 1; next }
-                  related && /^  [^[:space:]-]/ { related = 0 }
-                  related && $1 == "-" { print $2 }
-                ' "$MODULE_DEFINITION" | jq -Rn '[inputs]')
+                names=$(yq -c '[.relatedImages[]?.name]' "$IMAGE_NAMES")
+                definition_names=$(yq -c '[.spec.relatedImages[]?]' "$MODULE_DEFINITION")
                 jq -e --argjson names "$names" --argjson definition_names "$definition_names" \
                   --arg key "$OPERATOR_IMAGE_KEY" --arg image "$OPERATOR_IMAGE" '
                   def pinned: type == "string" and test("^[^[:space:]@]+@sha256:[a-f0-9]{64}$");
@@ -493,6 +489,17 @@ spec:
                   value: $(params.module-namespace)
                 - name: ARTIFACT_DIR
                   value: $(workspaces.test-reports.path)/shift-left
+            - name: verify-shift-left-report
+              image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+              env:
+                - name: ARTIFACT_DIR
+                  value: $(workspaces.test-reports.path)/shift-left
+              script: |
+                #!/usr/bin/env bash
+                if [[ ! -s "$ARTIFACT_DIR/junit.xml" ]]; then
+                  echo "Missing or empty shift-left JUnit report: $ARTIFACT_DIR/junit.xml" >&2
+                  exit 1
+                fi
     finally:
       - name: collect-reclaim-and-report
         when:
