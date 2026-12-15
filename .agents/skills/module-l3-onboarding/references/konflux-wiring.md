@@ -155,8 +155,21 @@ A parameter declared by the ITS but ignored by the PipelineRun is a wiring
 failure, not harmless configuration.
 
 Scope the ITS to the receiving Component and enforce the PR event and target
-branch in the pipeline before provisioning. Component context may also match
-pushes, so verify that behavior against the desired gate policy.
+branch in the pipeline before provisioning. Set the context to
+`component_<Component.metadata.name>`—not a human-readable module name—and
+pass the same Component value to the PipelineRun's `module-component`
+parameter. `prepare` must validate the Snapshot Component against that value
+before provisioning.
+
+```yaml
+contexts:
+  - name: component_odh-model-registry-operator-ci
+```
+
+Component context may also match pushes, so verify that behavior against the
+desired gate policy. Do not use operand producer Components as the primary
+ITS context; wire producers through nudge routes so the receiving module
+operator build is gated.
 
 Start with an optional ITS while inputs and runtime evidence are incomplete.
 Use a verified shift-left image and full contract when available. Set the

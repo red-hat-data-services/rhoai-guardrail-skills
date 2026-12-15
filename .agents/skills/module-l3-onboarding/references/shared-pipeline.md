@@ -87,8 +87,8 @@ that functional coverage is missing.
 
 `prepare` must:
 
-1. Verify the event, target branch, receiving Component, source repository, and
-   Snapshot entry.
+1. Verify the event, target branch, receiving Component against the ITS
+   `module-component` parameter, source repository, and Snapshot entry.
 2. Check out the exact revision represented by the candidate image.
 3. Verify the module definition, `instance.yaml`, related-image contract,
    nudge path, optional operand fixture, and shift-left configuration exist at
