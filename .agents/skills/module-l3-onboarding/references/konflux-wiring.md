@@ -21,6 +21,11 @@ Use the version of each repository that the target tenant's Kustomization
 actually includes. Do not edit a similarly named resource from an inactive
 overlay.
 
+For a normal pilot, ask the user to fork and clone `odh-konflux-central`, and
+to clone `konflux-release-data` directly over the required VPN. The internal
+GitLab repository may not support forking. Do not publish from either checkout
+without explicit approval.
+
 If internal GitLab or another required repository is unavailable, stop that
 part of the workflow and report it as pending. Continue only with independent
 local validation.
