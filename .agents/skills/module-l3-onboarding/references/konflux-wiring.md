@@ -17,9 +17,10 @@ The usual repositories are:
 | `konflux-release-data` | Tenant Components, NudgeConfig, Renovate configuration, ITS registration where applicable | Internal MR |
 | `odh-konflux-central` | Module PipelineRun, GitOps mirrors, reusable reporting and provisioning integration | Central PR |
 
-Use the version of each repository that the target tenant's Kustomization
-actually includes. Do not edit a similarly named resource from an inactive
-overlay.
+Trace the target tenant's Kustomization and confirm which repository is applied
+by GitOps. Use those resources as the source of truth; a central mirror can
+lag or use a different layout. If moving a resource into a folder in the active
+source, update the Kustomization and verify the rendered object is unchanged.
 
 For a normal pilot, ask the user to fork and clone `odh-konflux-central`, and
 to clone `konflux-release-data` directly over the required VPN. The internal
@@ -94,7 +95,7 @@ For either routing mechanism, verify that:
 - the source Component produces the image used by the related-image key;
 - the receiving Component targets the module branch that contains the nudge
   file;
-- duplicate routes do not already exist;
+- source and target Component names are unique, and no duplicate route exists;
 - existing Notebook, ODH operator, bundle, and shared routing remain unchanged.
 
 ## Step 3 — Configure Renovate matching
@@ -127,15 +128,22 @@ data:
 
 Check existing inherited settings before narrowing the match. Preserve other
 nudge behavior and keep automatic merging disabled for the pilot unless the
-user has explicitly approved a different policy.
+user has explicitly approved a different policy. When a dry run or pilot nudge
+is available, verify it updates the expected image keys and preserves the
+Snapshot self-reference. A matching `fileMatch` is not proof of a working
+nudge; report unavailable end-to-end verification as pending.
 
 ## Step 4 — Configure the integration test scenario
 
 Use the ITS template with the module's verified PipelineRun. Set
 `resourceKind: pipelinerun` and pin `revision` and `pathInRepo`. Replace
-every placeholder with a confirmed value. If the PipelineRun commit is
-pending, report it and defer rendering the ITS. Verify:
+every placeholder with a confirmed value. Show the PipelineRun diff for review
+before committing it. After approval, commit the PipelineRun first and use
+that SHA in the active ITS and any mirror. If the commit is pending, defer
+rendering the ITS. Verify:
 
+- the exact SHA and `pathInRepo` can be fetched from the resolver's repository,
+  not just from the local checkout;
 - tenant and namespace;
 - receiving Component;
 - source repository and target branch;
@@ -192,7 +200,9 @@ branch that failures in both core TCK and shift-left block the intended merge.
 Compare the reviewed tenant resources with the matching resources under
 `odh-konflux-central/gitops/`.
 
-Mirror only the resources that the central repository owns:
+Mirror only the resources relevant to the module that the central repository
+maintains. Compare producer identity and image repository before copying routes;
+correct relevant drift against the active tenant source, not unrelated entries:
 
 - active `NudgeConfig` routes, where the central repository mirrors them;
 - producer Component `spec.build-nudges-ref` entries when using the fallback;
@@ -257,10 +267,13 @@ Show the user the proposed changes grouped by repository, including:
 - whether the ITS remains optional;
 - whether any module PipelineRun or GitOps resource changes are included.
 
-Ask once for explicit approval to publish the complete set. After approval,
-create topic branches, push changes, and open the module PR, central PR, and
-release-data MR as appropriate. Cross-link reviews so the module configuration,
-PipelineRun revision, and tenant wiring can be checked together.
+Confirm which actions the user has approved: commit, publish reviews, and
+activate are separate. After approval to publish, push the topic branches and
+open the module PR, central PR, and release-data MR as appropriate. Cross-link
+the reviews. Land module inputs and make the PipelineRun reachable before
+merging tenant wiring. If a squash or rebase changes the pinned commit,
+refresh both ITS copies and regenerate the active tenant manifest before
+activation.
 
 If push or MR access is missing, preserve the local changes and report exactly
 which repository could not be published. Do not abandon or silently discard the

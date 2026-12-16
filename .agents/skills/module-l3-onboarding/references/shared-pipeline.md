@@ -245,9 +245,10 @@ the verified HCP lease. Verify that the
 instance created by deploy is Ready before invoking the shift-left image. The
 task uses that same live instance; it does not create a second module CR.
 
-Before activation, verify the image's:
+Before activation, verify:
 
-- exact digest and supported architecture;
+- the image digest and supported architecture. For an approved floating
+  channel, set `imagePullPolicy: Always` and record the runtime image digest;
 - entrypoint and required command or arguments. Set `command` and `args`
   explicitly if the image defaults do not run the suite;
 - the mounted `KUBECONFIG`, `MODULE_NAMESPACE`, and any additional inputs;
@@ -261,8 +262,12 @@ fixture when the test expects an existing installation. Apply and wait for any
 operand fixture before invoking the image. Fail the task if a configured image
 cannot be pulled, the command fails, or the configured JUnit file is absent.
 
-Do not assume the image entrypoint is portable. A published test image may
-expect a full product installation rather than only the selected module.
+Do not assume the image entrypoint is portable. Read the recipe as well as the
+image's command: a test-only target can still require resources or external
+services from its setup targets. A standalone smoke may use the same image
+with an explicit command, a minimal operand fixture, and no full product
+install. Report it as a smoke, not the full suite. Never let PR content select
+a runner that receives the cluster kubeconfig.
 
 ## Step 5 — Collect reports and reclaim resources
 
@@ -367,8 +372,13 @@ Cleanup must follow ownership and dependency order:
 | Operand CRs and test data | Module-specific setup | Module pipeline task | 1 |
 | Generated PVCs | Operand operator | Module pipeline task | 2 |
 | Module instance | Platform Tools deploy with `instance.yaml` | `module undeploy` | 3 |
-| Module Deployment and handshake resources | Platform Tools | `module undeploy` | 4 |
+| Module Deployment and handshake resources | Platform Tools or test setup | `module undeploy` for managed resources; module task for compatibility ConfigMaps | 4 |
 | HCP claim | Provisioning task | Reclamation task | 5 |
+
+Compare the post-run inventory with preflight. Check generated PVs, supporting
+and tooling CRDs, compatibility ConfigMaps, and namespaces as well as the
+primary module. `module undeploy` may leave some of these behind. Remove only
+resources proven to be created by the run and verify their absence.
 
 Use bounded waits for module and operand finalizers. Remove a finalizer only
 from a test-owned object and only after the bounded wait has expired. Verify

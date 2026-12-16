@@ -15,6 +15,11 @@ Konflux/GitOps activation.
 
 - **Local changes by default.** Do not commit, push, open PRs/MRs, edit shared
   GitOps repositories, or activate a required ITS without explicit approval.
+  Approval to edit or rehearse does not authorize committing or publishing.
+- **Do not change controller code as part of onboarding.** Report mismatches
+  with the parent platform contract. Use a test-only compatibility resource
+  only with explicit approval; do not weaken the TCK or claim it validates the
+  production handshake.
 - **Stage 1 is offline unless requested otherwise.** Static discovery, file
   generation, rendering, schema validation, image-source validation, and
   `module lint` do not prove runtime behavior.
@@ -29,8 +34,9 @@ Konflux/GitOps activation.
   stop and request it before installation or cleanup.
 - **Use the standard tooling image.** Every Platform Tools invocation uses
   `quay.io/stobin/odh-platform-tools:0.3.0`. Operator, operand, and shift-left
-  images remain explicit, verified inputs and must not use unreviewed mutable
-  references.
+  images remain explicit, verified inputs. Pin the operator and operands by
+  digest. Pin shift-left by default; only follow a floating test-image channel
+  if the owner explicitly approves it, and record the digest actually run.
 - **Cleanup is part of the test.** A functional pass with incomplete operand,
   PVC, module, CRD, or HCP-claim cleanup is not a passing onboarding rehearsal.
 
@@ -59,8 +65,8 @@ Collect these before writing files:
 - parent ODH handler path and revision, when available;
 - module fixture or evidence that the platform creates it;
 - root nudge-file path, normally `release-nudge.yaml`;
-- shift-left image, digest, command, environment, fixtures, external services,
-  and JUnit output contract, if one exists;
+- shift-left image digest or approved channel, command, environment, fixtures,
+  external services, and JUnit output contract, if one exists;
 - authorized disposable cluster and pull credentials for `rehearsal`/`full`.
 
 If no existing layout exists, propose `l3/`, but wait for confirmation. The
@@ -200,7 +206,7 @@ its cleanup policy.
 Review the generated definition before continuing:
 
 - the definition name matches the controller's handshake ConfigMap naming/read
-  path;
+  path, or an approved test-only compatibility ConfigMap covers the mismatch;
 - the runtime controller image is a whole image-source token: either a real
   controller related-image key or a stable controller-only key such as
   `{{OPERATOR_IMAGE}}`;
@@ -260,7 +266,7 @@ See the references for the exact path-selection rules.
 
 For a shift-left image, verify before invocation:
 
-- exact digest and entrypoint/command;
+- pinned image or owner-approved channel and exact entrypoint/command;
 - `KUBECONFIG` and namespace variables;
 - credentials and pull secrets;
 - whether the image installs anything or expects an existing fixture;
@@ -298,7 +304,9 @@ Only after Stage 1 and runtime rehearsal pass:
    [teardown order](references/shared-pipeline.md#teardown-order).
 7. Validate the PipelineRun with Tekton admission. Pin its path and commit in
    the module ITS and verify the parameter mapping.
-8. Keep the ITS optional until both suites, artifact reporting, and cleanup pass.
+8. Keep the ITS optional until a live Konflux PR Snapshot run passes both
+   suites, artifact reporting, and cleanup. Report standalone rehearsal and
+   live Konflux validation separately.
 
 Do not edit or publish shared GitOps resources without explicit approval.
 

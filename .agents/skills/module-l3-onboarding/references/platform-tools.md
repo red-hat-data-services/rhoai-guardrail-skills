@@ -30,6 +30,17 @@ owner maintains the expected names; the nudge flow maintains their values. A
 pipeline may create a temporary populated values file in its workspace, but it
 must not replace the committed names-only contract.
 
+| Invocation | Image files |
+|---|---|
+| `module lint` | Flat, resolved image map via `--nudge-file` **and** names-only list via `--related-images-file` |
+| `module deploy` | Same pair as lint, or a resolved `relatedImages: [{name, value}]` list via `--related-images-file` alone |
+| `module test` | Resolved `relatedImages: [{name, value}]` list via `--related-images-file`, not the flat map |
+
+Generate both resolved forms from the same inputs. Before provisioning,
+check that all declared names and the controller token have the expected
+nonempty digest values, and lint with both files. Keep resolved files in the
+workspace only.
+
 ## Image provenance and validation
 
 Make a reasonable effort to discover all expected images by cross-checking the
@@ -186,7 +197,7 @@ parent operator's contract may require:
 Review the generated definition before continuing:
 
 - its definition name matches the controller's handshake ConfigMap naming and
-  read path;
+  read path, unless an approved test-only compatibility ConfigMap is used;
 - the controller image is a complete `{{RELATED_IMAGE_...}}` token for the
   related-image binding, or a literal field that can be set to the Snapshot
   digest in the per-run definition for the direct binding;
@@ -199,6 +210,13 @@ Create or validate `instance.yaml` as exactly one cluster-scoped object with
 the same GVK and name as the module definition when the TCK owns the fixture.
 If the module installs a child operator but does not create the application
 operand, define separate operand setup and cleanup instead.
+
+If the parent and controller use different handshake ConfigMap names, keep the
+parent module identity. With approval, create the compatibility ConfigMap in
+the disposable application namespace before applying the instance. Use the
+same platform version for both ConfigMaps, keep the TCK platform-version
+assertion, and remove the compatibility resource during teardown. Record that
+the rehearsal does not validate the production handshake.
 
 ### Sources with multiple CRDs
 
@@ -246,16 +264,24 @@ Record the exact command and result, including:
 
 Only use a user-authorized disposable OpenShift or HCP cluster for runtime
 rehearsal. Verify the context, namespace, pull access, and deployer permissions
-before mutation.
+before mutation. Record existing namespaces and cluster-scoped resources before
+deploy; use the inventory to detect collisions and distinguish test-created
+resources during cleanup.
+
+A standalone rehearsal can use an approved published operator digest when
+there is no PR Snapshot. Record it as a baseline, not evidence that a candidate
+PR image or the Konflux PipelineRun works.
 
 The normal sequence is:
 
 ```text
 module lint
 → module deploy --config-dir <config-dir> \
-    --nudge-file <repo-root>/release-nudge.yaml \
+    --nudge-file <workspace>/resolved-nudge.yaml \
+    --related-images-file <config-dir>/related-images.yaml \
     --platform-version <approved-version> --wait
-→ module test --config <config-dir>/module.yaml
+→ module test --config <config-dir>/module.yaml \
+    --related-images-file <workspace>/resolved-related-images.yaml
 → verify the deployed module instance is Ready
 → apply and wait for operand fixture/setup when required
 → run shift-left test when configured
@@ -295,6 +321,7 @@ pass the definition explicitly:
 ```bash
 odh-platform-tools module test \
   --config <config-dir>/module.yaml \
+  --related-images-file <workspace>/resolved-related-images.yaml \
   --expected-platform-version <approved-version> \
   --junit-output <report-dir>/core-tck.xml
 ```
