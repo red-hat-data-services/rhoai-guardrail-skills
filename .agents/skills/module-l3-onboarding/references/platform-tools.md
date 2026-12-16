@@ -110,10 +110,12 @@ can fail when that contract is missing or incomplete.
 2. Confirm each key against the rendered controller Deployment.
 3. Remove duplicates.
 4. Decide explicitly how optional and product-specific keys are handled.
-5. For a controller bound through a related-image key, declare that key and
-   seed its nudge value as a quoted self-reference such as
-   `"{{RELATED_IMAGE_CONTROLLER}}"`. For a direct controller image, keep
-   the controller out of the related-image contract.
+5. Bind the controller image through a whole image-source token. For a real
+   controller related-image key, declare that key and seed its nudge value as
+   a quoted self-reference such as `"{{RELATED_IMAGE_CONTROLLER}}"`. Without
+   a controller related-image contract, use a controller-only token such as
+   `{{OPERATOR_IMAGE}}`, supply the Snapshot digest at deploy time, and keep
+   that token out of the names-only related-image file.
 6. Write names only:
 
    ```yaml
@@ -263,15 +265,29 @@ module lint
 → verify cleanup
 ```
 
-`module deploy` can resolve the raw nudge map directly. When
-`--related-images-file` is supplied, it uses the names in that file; otherwise
-it uses `spec.relatedImages` from the definition. Platform Tools places the
-resolved values into the rendered Deployment environment. Do not rewrite the
-Platform Tools resolves related-image names to nudge values and places them on
-the rendered Deployment as related-image environment variables. When an
-instance file is supplied explicitly or discovered by `--config-dir`, deploy
-also applies that module CR after the controller package. Do not rewrite the
-committed names-only file.
+`module deploy` resolves image-source tokens from the process environment,
+a deploy-time image file, and saved definition values. Supply a workspace-only
+resolved image file containing the verified controller image plus every
+declared related image. Platform Tools injects names listed in
+`spec.relatedImages` as controller environment variables; a controller-only
+token such as `OPERATOR_IMAGE` controls the controller container image without
+creating a related-image environment variable. When an instance file is
+supplied explicitly or discovered by `--config-dir`, deploy also applies that
+module CR after the controller package. Do not rewrite the committed
+names-only file.
+
+For a controller-only binding, the reviewed runtime definition contains:
+
+```yaml
+spec:
+  controller:
+    deployment:
+      container:
+        image: "{{OPERATOR_IMAGE}}"
+```
+
+The workspace-only image file contains `OPERATOR_IMAGE` with the verified
+Snapshot digest and every declared related image with its nudge digest.
 
 For the platform-simulation path, run the base TCK without `--instance` and
 pass the definition explicitly:

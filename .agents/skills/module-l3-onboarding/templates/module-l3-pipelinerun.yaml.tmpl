@@ -115,9 +115,11 @@ spec:
           - name: source
             workspace: source
         # Validate PR metadata, check out repo/, and create reports/.
-        # Emit run-l3 and the verified Snapshot operator-image. Emit the
-        # controller related-image key from the reviewed definition, or an
-        # empty operator-image-key for a verified direct controller override.
+        # Emit run-l3, the verified Snapshot operator-image, and the runtime
+        # controller image-source key. Use an existing controller related-image
+        # key when the reviewed contract defines one; otherwise normalize a
+        # literal image in the workspace copy to {{OPERATOR_IMAGE}} and emit
+        # OPERATOR_IMAGE without adding it to the names-only contract.
         taskSpec: __PLACEHOLDER_PREPARE_TASK_SPEC__
       - name: resolve-related-images
         when: &eligible-pr
@@ -170,10 +172,12 @@ spec:
               script: |
                 #!/usr/bin/env bash
                 set -euo pipefail
-                [[ -z "$OPERATOR_IMAGE_KEY" || "$OPERATOR_IMAGE_KEY" =~ ^RELATED_IMAGE_[A-Z0-9_]+$ ]]
+                [[ "$OPERATOR_IMAGE_KEY" =~ ^[A-Z][A-Z0-9_]*$ ]]
                 # Invoke the pinned Python yq package explicitly to avoid resolving a different yq binary.
                 names=$(python3 -m yq -c '[.relatedImages[]?.name]' "$IMAGE_NAMES")
                 definition_names=$(python3 -m yq -c '[.spec.relatedImages[]?]' "$MODULE_DEFINITION")
+                controller_image=$(python3 -m yq -r '.spec.controller.deployment.container.image' "$MODULE_DEFINITION")
+                [[ "$controller_image" == "{{${OPERATOR_IMAGE_KEY}}}" ]]
                 jq -e --argjson names "$names" --argjson definition_names "$definition_names" \
                   --arg key "$OPERATOR_IMAGE_KEY" --arg image "$OPERATOR_IMAGE" '
                   def pinned: type == "string" and test("^[^[:space:]@]+@sha256:[a-f0-9]{64}$");
@@ -181,15 +185,15 @@ spec:
                   elif ($names | sort) != ($definition_names | sort) then error("related-images.yaml names must match module.yaml spec.relatedImages")
                   elif ($image | pinned | not) then error("Snapshot image must be digest-pinned")
                   elif type != "object" then error("Nudge input must be an image mapping")
-                  elif $key == "" then .
-                  elif ($names | index($key)) == null then error("Snapshot image key is missing from the related-image list")
+                  elif ($names | index($key)) == null then . + {($key): $image}
                   elif .[$key] != ("{{" + $key + "}}") then error("Nudge file must declare the Snapshot image key as a self-reference")
                   else .[$key] = $image
                   end
                   | . as $pins
-                  | {relatedImages: [$names[] | . as $name |
+                  | ($names + (if ($names | index($key)) == null then [$key] else [] end)) as $keys
+                  | {relatedImages: [$keys[] | . as $name |
                       if ($pins[$name] | pinned) then {name: $name, value: $pins[$name]}
-                      else error("Missing or unpinned related image: " + $name) end]}
+                      else error("Missing or unpinned image source: " + $name) end]}
                 ' "$NUDGE_FILE" > "$CONFIG_DIR/.resolved-related-images.yaml"
                 jq -e '.relatedImages | map({key: .name, value: .value}) | from_entries' \
                   "$CONFIG_DIR/.resolved-related-images.yaml" > "$CONFIG_DIR/.resolved-nudge.json"
@@ -257,13 +261,13 @@ spec:
           - &source-workspace
             name: source
             workspace: source
-        # Deploy with the approved Platform Tools image, the declared image names,
-        # and .resolved-nudge.json from resolve-related-images. Apply the fixture
-        # when configured. For an empty operator-image-key, set the verified
-        # Snapshot digest on spec.controller.deployment.container.image in the
-        # per-run module definition used by deploy and core TCK.
-        # Supply any reflective children through the
-        # reflective-child-targets parameter for verification before core TCK.
+        # Deploy with the approved Platform Tools image and the workspace-only
+        # .resolved-related-images.yaml file from resolve-related-images. That
+        # file contains every declared related image plus the controller token;
+        # Platform Tools resolves the token to the verified Snapshot digest.
+        # Apply the fixture when configured. Supply any reflective children
+        # through the reflective-child-targets parameter for verification
+        # before core TCK.
         taskSpec: __PLACEHOLDER_DEPLOY_MODULE_TASK_SPEC__
       - name: core-tck
         timeout: 10m
@@ -386,7 +390,10 @@ spec:
                 parent_image=$(jq -er '.image' <<< "$parent_container")
                 printf 'Snapshot: %s\nParent image: %s\n' "$OPERATOR_IMAGE" "$parent_image"
                 [[ "$parent_image" == "$OPERATOR_IMAGE" ]]
-                if [[ -n "$OPERATOR_IMAGE_KEY" ]]; then
+                is_related_image=$(jq -r --arg key "$OPERATOR_IMAGE_KEY" '
+                  if (.spec.relatedImages // []) | index($key) then "true" else "false" end
+                ' <<< "$definition")
+                if [[ "$is_related_image" == "true" ]]; then
                   parent_env=$(jq -er --arg key "$OPERATOR_IMAGE_KEY" '.env[]? | select(.name == $key) | .value' <<< "$parent_container")
                   printf 'Parent env: %s\n' "$parent_env"
                   [[ "$parent_env" == "$OPERATOR_IMAGE" ]]

@@ -137,11 +137,13 @@ Create `<config-dir>/related-images.yaml` before generation:
    handler and confirm them against the rendered controller Deployment.
 2. Remove duplicates and decide explicitly how optional/product-specific keys
    are handled.
-3. Choose the controller image binding from the reviewed module definition.
-   For a controller related-image key injected into the Deployment, declare the
-   key and seed a nudge self-reference such as `"{{RELATED_IMAGE_CONTROLLER}}"`.
-   For a direct controller image, leave the key empty and apply the verified
-   Snapshot digest to the per-run module definition. Follow the
+3. Bind the controller image through a whole image-source token. When the
+   reviewed source already has a controller related-image key, declare that key
+   and seed a nudge self-reference such as
+   `"{{RELATED_IMAGE_CONTROLLER}}"`. When there is no controller
+   related-image contract, use a stable controller-only token such as
+   `{{OPERATOR_IMAGE}}`; supply its value from the verified Snapshot at deploy
+   time and do not add it to the names-only related-image file. Follow the
    [controller image binding](references/shared-pipeline.md#controller-image-binding)
    checks before deployment.
 4. Write names only—never values—in this file:
@@ -199,8 +201,9 @@ Review the generated definition before continuing:
 
 - the definition name matches the controller's handshake ConfigMap naming/read
   path;
-- the controller image is a whole `{{RELATED_IMAGE_...}}` token when the
-  candidate operator image is supplied separately;
+- the runtime controller image is a whole image-source token: either a real
+  controller related-image key or a stable controller-only key such as
+  `{{OPERATOR_IMAGE}}`;
 - related-image names match the parent handler after intentional optional or
   product-specific exclusions are documented;
 - the platform version is an approved input, not an inferred cluster value;

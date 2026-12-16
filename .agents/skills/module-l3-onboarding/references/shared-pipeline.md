@@ -161,36 +161,43 @@ been verified.
 ### Controller image binding
 
 Choose the binding during discovery from the reviewed definition and rendered
-Deployment. In both modes, require a verified Snapshot digest and match
-`related-images.yaml` against `spec.relatedImages`.
+Deployment. Require a verified Snapshot digest, match `related-images.yaml`
+against `spec.relatedImages`, and represent the runtime controller image as a
+whole `{{VARIABLE}}` token.
 
-- **Related-image key.** Have `prepare` emit the controller key as
-  `operator-image-key`. Require the declared self-reference in the nudge map
-  and resolve it to the Snapshot digest. Verify the Deployment's container
-  image and injected environment value against that digest before TCK.
-- **Direct controller image.** Have `prepare` emit an empty
-  `operator-image-key` after verifying that the controller image is a literal
-  field and can be set directly. No controller nudge entry is required.
-  Render `deploy-module` to set
-  `spec.controller.deployment.container.image` to the Snapshot digest in the
-  per-run checkout using a YAML-aware edit. Preserve the definition's location
-  for relative manifest paths. Deploy and core TCK must use that same runtime
-  definition. Verify the live Deployment image against the digest before TCK.
+- **Related-image key.** When the parent handler and rendered source define a
+  controller related-image key, have `prepare` emit that key as
+  `operator-image-key`, declare it in the names-only contract, and require its
+  nudge self-reference. Resolve the self-reference to the Snapshot digest.
+  Verify the Deployment's container image and injected environment value
+  against that digest before TCK.
+- **Controller-only token.** When no controller related-image contract exists,
+  use a stable token such as `{{OPERATOR_IMAGE}}`. Have `prepare` emit
+  `OPERATOR_IMAGE`, and if the reviewed definition contains a literal image,
+  normalize only the workspace copy to the token before resolution. Do not add
+  `OPERATOR_IMAGE` to the committed names-only related-image file. Supply the
+  verified Snapshot digest through a workspace-only resolved image file or the
+  process environment; Platform Tools uses it for the controller container
+  image without injecting a related-image environment variable.
+
+`resolve-related-images` must emit a workspace-only image file containing every
+declared related image plus the controller token. When the controller token is
+also a declared related image, require its nudge self-reference. When it is
+controller-only, add the Snapshot digest directly to the workspace file. Deploy
+and core TCK must use that same runtime definition. Verify the live controller
+image against the Snapshot digest before TCK; verify the matching environment
+variable only when the controller token appears in `spec.relatedImages`.
 
 Keep resolving all declared operand keys to digest pins in both modes. With
 no declared related images, the nudge map may be an empty object. If the
 controller binding cannot be verified, stop before provisioning. Set
 `reflective-child-targets` for child Deployments that reuse the candidate image.
 
-Do not invent a controller related-image key merely to make `module.yaml`
-uniform. A `{{RELATED_IMAGE_...}}` token is valid only when the reviewed parent
-handler and rendered source define that key and the controller Deployment
-consumes it. For a literal controller image, the per-run YAML-aware edit is the
-required direct binding for the pinned Platform Tools version. Do not pass the
-candidate image through an undeclared environment variable or rewrite the
-committed definition. If a later Platform Tools release adds a supported direct
-controller-image option, use that interface instead, but do not assume it
-exists.
+Do not invent a controller related-image key. A `{{RELATED_IMAGE_...}}` token
+is valid only when the reviewed parent handler and rendered source define that
+key and the controller Deployment consumes it. A controller-only
+`{{OPERATOR_IMAGE}}` token is not a related image and must not be added to the
+names-only contract merely to make the file uniform.
 
 ## Step 3 — Run the generic core TCK
 

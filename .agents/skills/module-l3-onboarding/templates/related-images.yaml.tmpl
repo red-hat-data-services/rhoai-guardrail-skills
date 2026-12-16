@@ -1,6 +1,8 @@
 # Human-maintained expected related-image names.
 # Values are intentionally omitted. The L3 prepare task resolves these names
 # from the repository-root release-nudge.yaml into a workspace-only file when
-# a tool that needs populated values is run.
+# a tool that needs populated values is run. A controller-only token such as
+# OPERATOR_IMAGE is also workspace-resolved, but it is deliberately omitted
+# here because it is not a related-image environment contract.
 relatedImages:
   - name: "__PLACEHOLDER_RELATED_IMAGE_NAME__"
