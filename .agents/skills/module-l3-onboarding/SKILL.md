@@ -100,6 +100,31 @@ before writing files. Record this table:
 | Shift-left command and report path | |
 | Cleanup owner and order | |
 
+### Historical breakage research
+
+During discovery, mine the module's real Jira history before selecting
+shift-left coverage or claiming what L3 would have caught. Use the configured
+Jira REST API v3 credentials; do not use ACLI. Resolve the actual Jira project
+and component from evidence rather than assuming that either matches the
+repository or module name.
+
+Search by repository name, module GVK and singleton name, controller
+Deployment name, parent-handler identity, and known QE test names. Classify
+each ticket against what the L3 gate actually validates:
+
+| Class | Examples | L3 claim |
+|---|---|---|
+| Module/runtime catchable | controller cannot start, wrong controller image, missing related-image binding, module never Ready, fixture failure, shift-left functional failure, cleanup or reporting failure | Say which L3 check would catch it |
+| Build/packaging only | hermetic build, lockfile, Dockerfile, manifest path errors caught by an earlier gate | Do not claim L3 coverage |
+| Infrastructure/flake | quota, capacity, registry throttling, cluster provisioning | Do not claim L3 coverage |
+| Unknown or mixed | Ticket lacks enough evidence | Say the evidence is insufficient |
+
+Record ticket key, failing test or symptom, classification, and the exact L3
+check for catchable failures. If Jira access is unavailable, stop this research
+portion, report it as pending, and continue only with independent validation.
+Never convert unavailable research into an assumption that no relevant history
+exists.
+
 ### Step 1 — Generate the Platform Tools inputs
 
 Discover the primary CRD, controller Deployment/container, init-container name,

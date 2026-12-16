@@ -182,6 +182,16 @@ no declared related images, the nudge map may be an empty object. If the
 controller binding cannot be verified, stop before provisioning. Set
 `reflective-child-targets` for child Deployments that reuse the candidate image.
 
+Do not invent a controller related-image key merely to make `module.yaml`
+uniform. A `{{RELATED_IMAGE_...}}` token is valid only when the reviewed parent
+handler and rendered source define that key and the controller Deployment
+consumes it. For a literal controller image, the per-run YAML-aware edit is the
+required direct binding for the pinned Platform Tools version. Do not pass the
+candidate image through an undeclared environment variable or rewrite the
+committed definition. If a later Platform Tools release adds a supported direct
+controller-image option, use that interface instead, but do not assume it
+exists.
+
 ## Step 3 — Run the generic core TCK
 
 When deploy applies a fixture, set `module-fixture-path` and use the
