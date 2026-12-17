@@ -69,8 +69,9 @@ Collect these before writing files:
   external services, and JUnit output contract, if one exists;
 - authorized disposable cluster and pull credentials for `rehearsal`/`full`.
 
-If no existing layout exists, propose `l3/`, but wait for confirmation. The
-confirmed directory normally contains:
+If no existing layout exists, propose `config/module/`, but wait for
+confirmation. Keep module configuration separate from the gate that uses it.
+The confirmed directory normally contains:
 
 ```text
 <config-dir>/module.yaml
