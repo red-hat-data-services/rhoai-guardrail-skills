@@ -292,8 +292,9 @@ Only after Stage 1 and runtime rehearsal pass:
    its lifecycle. Follow the
    [instance readiness checks](references/shared-pipeline.md#step-3--run-the-generic-core-tck)
    when rendering the core TCK.
-5. Configure the shift-left image, command, fixture, credentials, and JUnit
-   contract.
+5. When shift-left is configured, render a module-owned `shift-left-task.yaml`.
+   Keep the image, command, operand fixture, and JUnit contract in that Task.
+   Invoke it after core TCK in the same PipelineRun from a reviewed commit.
 6. Gate the rollout capture and must-gather on the pipeline result, not on the
    module deployment alone: run them whenever `$(tasks.status)` is `Failed`, so
    a failing deploy, core TCK, shift-left run, readiness wait, operand setup,

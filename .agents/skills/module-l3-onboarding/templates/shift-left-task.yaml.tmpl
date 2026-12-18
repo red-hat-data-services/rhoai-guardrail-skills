@@ -1,0 +1,47 @@
+# Render as integration-tests/<module>/shift-left-task.yaml when shift-left is configured.
+# Replace the script with the verified suite, including any operand setup and cleanup.
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: "__PLACEHOLDER_SHIFT_LEFT_TASK_NAME__"
+spec:
+  params:
+    - name: credentials-secret
+    - name: module-namespace
+  workspaces:
+    - name: test-reports
+  volumes:
+    - name: hcp-credentials
+      secret:
+        secretName: $(params.credentials-secret)
+  steps:
+    - name: run-shift-left
+      image: "__PLACEHOLDER_SHIFT_LEFT_IMAGE_REF__"
+      volumeMounts:
+        - name: hcp-credentials
+          mountPath: /hcp
+          readOnly: true
+      env:
+        - name: KUBECONFIG
+          value: /hcp/kubeconfig
+        - name: MODULE_NAMESPACE
+          value: $(params.module-namespace)
+        - name: ARTIFACT_DIR
+          value: $(workspaces.test-reports.path)/shift-left
+      script: |
+        #!/usr/bin/env bash
+        set -euo pipefail
+        test -s "$KUBECONFIG"
+        mkdir -p "$ARTIFACT_DIR"
+        __PLACEHOLDER_SHIFT_LEFT_SCRIPT__
+    - name: verify-shift-left-report
+      image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+      env:
+        - name: ARTIFACT_DIR
+          value: $(workspaces.test-reports.path)/shift-left
+      script: |
+        #!/usr/bin/env bash
+        if [[ ! -s "$ARTIFACT_DIR/junit.xml" ]]; then
+          echo "Missing or empty shift-left JUnit report: $ARTIFACT_DIR/junit.xml" >&2
+          exit 1
+        fi

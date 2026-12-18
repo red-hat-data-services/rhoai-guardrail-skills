@@ -91,8 +91,8 @@ that functional coverage is missing.
    `module-component` parameter, source repository, and Snapshot entry.
 2. Check out the exact revision represented by the candidate image.
 3. Verify the module definition, `instance.yaml`, related-image contract,
-   nudge path, optional operand fixture, and shift-left configuration exist at
-   that revision.
+   nudge path, and any module-owned operand fixture used by the pipeline exist
+   at that revision. Resolve the shift-left Task from its separate pin.
 4. Run:
 
    ```bash
@@ -238,12 +238,16 @@ The task must fail when:
 
 ## Step 4 — Run the optional shift-left test
 
-Define `shift-left` separately with `runAfter: [core-tck]` and a `when` guard
-that runs it only when `shift-left-image` is configured. Set an explicit task
-timeout before enabling it. Fit deployment, both tests, and cleanup within
-the verified HCP lease. Verify that the
-instance created by deploy is Ready before invoking the shift-left image. The
-task uses that same live instance; it does not create a second module CR.
+Render [the standalone Task template](../templates/shift-left-task.yaml.tmpl)
+as `integration-tests/<module>/shift-left-task.yaml`. The module team owns the
+suite and its fixture. Reference the Task with a Git `taskRef` pinned to a
+reviewed commit, with `runAfter: [core-tck]`, the PR eligibility guard, and an
+explicit timeout. Use the same HCP and Ready module instance; do not create a
+second PipelineRun or module CR. Fit both tests and cleanup within the lease.
+
+Pass the HCP credentials Secret and `test-reports` workspace to the Task.
+Keep cluster provisioning, final reporting, and fallback cleanup in the
+PipelineRun. Do not resolve the credentialed Task from the PR under test.
 
 Before activation, verify:
 
@@ -316,9 +320,8 @@ pipeline result, never on one task:
   `core-tck`, `shift-left`) as parameters, declare them in the TaskSpec, and
   log them beside the aggregate so the log names the task that broke. A task
   skipped by `when` reports `None`.
-  For a core-only render, keep the `shift-left` task and leave its image
-  empty so its `when` condition skips it. If the render omits the task, set
-  `shift-left-status` to the literal `"None"` to avoid a dangling Tekton reference.
+  For a core-only render, omit `shift-left` and set `shift-left-status`
+  to the literal `"None"` to avoid a dangling Tekton reference.
 - Keep each reporter `onError: continue` and bound it with a step timeout.
 - Check that the module Deployment exists before describing it. A failure
   before deploy creates nothing, so say so explicitly instead of exiting

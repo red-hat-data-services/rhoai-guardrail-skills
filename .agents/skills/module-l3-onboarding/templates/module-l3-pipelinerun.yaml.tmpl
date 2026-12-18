@@ -44,9 +44,6 @@ spec:
         default: ""
       - name: related-images-template-path
         type: string
-      - name: shift-left-fixture-path
-        type: string
-        default: ""
       - name: nudge-file
         type: string
       - name: module-namespace
@@ -74,9 +71,6 @@ spec:
       - name: hcp-timeout
         type: string
         default: 1h
-      - name: shift-left-image
-        type: string
-        default: ""
       - name: reflective-child-targets
         type: string
         description: JSON array of child Deployment targets with namespace, deployment, and container fields.
@@ -101,16 +95,12 @@ spec:
             value: $(params.module-fixture-path)
           - name: related-images-template-path
             value: $(params.related-images-template-path)
-          - name: shift-left-fixture-path
-            value: $(params.shift-left-fixture-path)
           - name: nudge-file
             value: $(params.nudge-file)
           - name: module-namespace
             value: $(params.module-namespace)
           - name: platform-version
             value: $(params.platform-version)
-          - name: shift-left-image
-            value: $(params.shift-left-image)
         workspaces:
           - name: source
             workspace: source
@@ -241,8 +231,6 @@ spec:
             value: $(params.module-fixture-path)
           - name: related-images-template-path
             value: $(params.related-images-template-path)
-          - name: shift-left-fixture-path
-            value: $(params.shift-left-fixture-path)
           - name: nudge-file
             value: $(params.nudge-file)
           - name: module-namespace
@@ -304,7 +292,7 @@ spec:
             - name: module-namespace
             - name: platform-tools-image
             - name: platform-version
-          volumes: &hcp-credentials
+          volumes:
             - name: hcp-credentials
               secret:
                 secretName: $(params.credentials-secret)
@@ -450,64 +438,28 @@ spec:
                   --junit-output "$REPORT_DIR/junit.xml" \
                   --timeout 5m \
                   --output json | tee "$REPORT_DIR/results.json"
+      # Omit this task for a core-only pilot; set shift-left-status in finally to "None".
       - name: shift-left
         runAfter: [core-tck]
-        # Set a task timeout from the suite and HCP lease before enabling.
-        when:
-          - input: $(tasks.prepare.results.run-l3)
-            operator: in
-            values: ["true"]
-          - input: $(params.shift-left-image)
-            operator: notin
-            values: [""]
+        timeout: "__PLACEHOLDER_SHIFT_LEFT_TASK_TIMEOUT__"
+        when: *eligible-pr
+        taskRef:
+          resolver: git
+          params:
+            - name: url
+              value: https://github.com/opendatahub-io/odh-konflux-central.git
+            - name: revision
+              value: "__PLACEHOLDER_SHIFT_LEFT_TASK_COMMIT__"
+            - name: pathInRepo
+              value: "__PLACEHOLDER_SHIFT_LEFT_TASK_PATH__"
         params:
           - *hcp-secret
-          - name: SNAPSHOT
-            value: $(params.SNAPSHOT)
-          - name: shift-left-image
-            value: $(params.shift-left-image)
-          - name: shift-left-fixture-path
-            value: $(params.shift-left-fixture-path)
           - name: module-namespace
             value: $(params.module-namespace)
         workspaces:
-          - &report-workspace
-            name: test-reports
+          - name: test-reports
             workspace: source
             subPath: reports
-        taskSpec:
-          params:
-            - name: credentials-secret
-            - name: SNAPSHOT
-            - name: shift-left-image
-            - name: shift-left-fixture-path
-            - name: module-namespace
-          volumes: *hcp-credentials
-          workspaces:
-            - name: test-reports
-          steps:
-            - name: run-shift-left
-              image: $(params.shift-left-image)
-              volumeMounts: *hcp-mount
-              env:
-                - *kubeconfig
-                - name: SNAPSHOT
-                  value: $(params.SNAPSHOT)
-                - name: MODULE_NAMESPACE
-                  value: $(params.module-namespace)
-                - name: ARTIFACT_DIR
-                  value: $(workspaces.test-reports.path)/shift-left
-            - name: verify-shift-left-report
-              image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
-              env:
-                - name: ARTIFACT_DIR
-                  value: $(workspaces.test-reports.path)/shift-left
-              script: |
-                #!/usr/bin/env bash
-                if [[ ! -s "$ARTIFACT_DIR/junit.xml" ]]; then
-                  echo "Missing or empty shift-left JUnit report: $ARTIFACT_DIR/junit.xml" >&2
-                  exit 1
-                fi
     finally:
       - name: collect-reclaim-and-report
         when:
@@ -537,7 +489,9 @@ spec:
           - name: module-namespace
             value: $(params.module-namespace)
         workspaces:
-          - *report-workspace
+          - name: test-reports
+            workspace: source
+            subPath: reports
           - name: diagnostics
             workspace: diagnostics
         taskSpec:

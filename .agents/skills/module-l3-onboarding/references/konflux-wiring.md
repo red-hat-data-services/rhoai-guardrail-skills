@@ -137,13 +137,14 @@ nudge; report unavailable end-to-end verification as pending.
 
 Use the ITS template with the module's verified PipelineRun. Set
 `resourceKind: pipelinerun` and pin `revision` and `pathInRepo`. Replace
-every placeholder with a confirmed value. Show the PipelineRun diff for review
-before committing it. After approval, commit the PipelineRun first and use
-that SHA in the active ITS and any mirror. If the commit is pending, defer
-rendering the ITS. Verify:
+every placeholder with a confirmed value. Show the diffs before committing.
+After approval, commit the shift-left Task first, if configured. Pin that SHA
+and path in the PipelineRun, then commit the PipelineRun and pin its SHA in
+both the active ITS and any mirror. If a pin is pending, defer rendering its
+consumer. Verify:
 
-- the exact SHA and `pathInRepo` can be fetched from the resolver's repository,
-  not just from the local checkout;
+- both resolver pins (ITS to PipelineRun and PipelineRun to Task, if
+  configured) can fetch the exact SHA and `pathInRepo` from the repository;
 - tenant and namespace;
 - receiving Component;
 - source repository and target branch;
@@ -180,9 +181,9 @@ ITS context; wire producers through nudge routes so the receiving module
 operator build is gated.
 
 Start with an optional ITS while inputs and runtime evidence are incomplete.
-Use a verified shift-left image and full contract when available. Set the
-shift-left image to empty only for an explicitly documented core-only pilot;
-keep that pilot optional and report the missing functional coverage.
+Use a verified shift-left Task when available. For a documented core-only
+pilot, omit the Task, keep the ITS optional, and report the missing functional
+coverage.
 
 After both suites, artifact reporting, and cleanup pass on the pilot:
 
@@ -271,8 +272,9 @@ Confirm which actions the user has approved: commit, publish reviews, and
 activate are separate. After approval to publish, push the topic branches and
 open the module PR, central PR, and release-data MR as appropriate. Cross-link
 the reviews. Land module inputs and make the PipelineRun reachable before
-merging tenant wiring. If a squash or rebase changes the pinned commit,
-refresh both ITS copies and regenerate the active tenant manifest before
+merging tenant wiring. If a squash or rebase changes a pinned commit, update
+its consumers in order: the PipelineRun for a Task pin, then both ITS copies
+for the PipelineRun pin. Regenerate the active tenant manifest before
 activation.
 
 If push or MR access is missing, preserve the local changes and report exactly
